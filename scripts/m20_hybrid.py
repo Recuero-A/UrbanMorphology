@@ -151,6 +151,7 @@ from scipy.spatial import cKDTree
 
 from m19_arms import destination
 from m19_proposal_diag import G0, NB, PAD_M, ROUTE_PAD, ROUTE_X, SLOPE_MIN
+from urbanmorph.graphs import network_outcomes as NO
 from urbanmorph.graphs.network_outcomes import strokes
 from urbanmorph.graphs.road_graph import MERGE_M, RoadGraph
 from urbanmorph.metrics import hilltown as H
@@ -548,40 +549,80 @@ def hairpin_windows(g) -> list:
     out = []
     if len(g.edges) == 0:
         return out
-    lim = math.radians(H.HAIRPIN_DEG)
     view = RoadGraph(np.asarray(g.nodes, float), np.asarray(g.edges), np.zeros(len(g.nodes), bool))
     for P in H._M18.ground_polylines(view):
-        ln = np.hypot(*np.diff(P, axis=0).T)
-        P = np.vstack([P[:1], P[1:][ln > 1e-6]])
-        d = np.diff(P, axis=0)
-        ln = np.hypot(*d.T)
-        if len(P) < 3:
-            continue
-        h = np.arctan2(d[:, 1], d[:, 0])
-        turn = (np.diff(h) + np.pi) % (2 * np.pi) - np.pi
-        s = np.cumsum(ln)[:-1]
-        i = 0
-        while i < len(turn):
-            acc, j, found = 0.0, i, -1
-            while j < len(turn) and s[j] - s[i] <= H.HAIRPIN_M:
-                acc += turn[j]
-                if abs(acc) > lim:
-                    found = j
-                    break
-                j += 1
-            if found < 0:
-                i += 1
-                continue
-            out.append(P[i + 1:found + 2].copy())
-            i = found + 1
+        key = (P.shape, P.dtype.str, P.tobytes())
+        w = _HAIRPIN_CACHE.get(key)
+        if w is None:
+            if len(_HAIRPIN_CACHE) >= 200_000:
+                _HAIRPIN_CACHE.clear()
+            w = _HAIRPIN_CACHE[key] = tuple(_polyline_hairpin_windows(P))
+        out += [x.copy() for x in w]
     return out
 
 
-def _touches(windows, A, B, tol: float = 1.0) -> bool:
+_HAIRPIN_CACHE: dict = {}          # polyline bytes -> its windows (a pure function of the polyline; speed only)
+
+
+def _polyline_hairpin_windows(P) -> list:
+    """hairpin_windows' rule on one ground polyline."""
+    out = []
+    lim = math.radians(H.HAIRPIN_DEG)
+    ln = np.hypot(*np.diff(P, axis=0).T)
+    P = np.vstack([P[:1], P[1:][ln > 1e-6]])
+    d = np.diff(P, axis=0)
+    ln = np.hypot(*d.T)
+    if len(P) < 3:
+        return out
+    h = np.arctan2(d[:, 1], d[:, 0])
+    turn = (np.diff(h) + np.pi) % (2 * np.pi) - np.pi
+    s = np.cumsum(ln)[:-1]
+    i = 0
+    while i < len(turn):
+        acc, j, found = 0.0, i, -1
+        while j < len(turn) and s[j] - s[i] <= H.HAIRPIN_M:
+            acc += turn[j]
+            if abs(acc) > lim:
+                found = j
+                break
+            j += 1
+        if found < 0:
+            i += 1
+            continue
+        out.append(P[i + 1:found + 2].copy())
+        i = found + 1
+    return out
+
+
+def window_boxes(windows) -> np.ndarray:
+    """Bounding boxes (W, 4: xmin, ymin, xmax, ymax) of hairpin windows for ``_touches``' pre-filter; a window
+    with a non-finite vertex gets an infinite box (never filtered out)."""
+    out = np.empty((len(windows), 4))
+    for i, W_ in enumerate(windows):
+        W_ = np.asarray(W_, float)
+        if np.isfinite(W_).all():
+            out[i, :2], out[i, 2:] = W_.min(0), W_.max(0)
+        else:
+            out[i] = (-np.inf, -np.inf, np.inf, np.inf)
+    return out
+
+
+def _touches(windows, A, B, tol: float = 1.0, boxes: np.ndarray | None = None) -> bool:
     """Does a stretch (pieces A -> B) overlap a hairpin's turning window (a window vertex within ``tol`` of a piece,
-    or a piece midpoint within ``tol`` of the window's polyline)?"""
+    or a piece midpoint within ``tol`` of the window's polyline)? ``boxes`` (``window_boxes(windows)``): a
+    conservative pre-filter (speed only): a window whose box, widened by tol + 1 m, misses the stretch's box has no
+    vertex within tol of a piece and no piece midpoint within tol of it, so the answer is unchanged."""
     if not len(windows) or not len(A):
         return False
+    if boxes is not None:
+        Q = np.vstack([A, B])
+        if np.isfinite(Q).all():
+            lo, hi, m = Q.min(0), Q.max(0), tol + 1.0
+            hit = np.flatnonzero((boxes[:, 0] <= hi[0] + m) & (boxes[:, 2] >= lo[0] - m)
+                                 & (boxes[:, 1] <= hi[1] + m) & (boxes[:, 3] >= lo[1] - m))
+            windows = [windows[i] for i in hit]
+            if not windows:
+                return False
     M = (A + B) / 2
     for W_ in windows:
         if any((_seg_dist(np.repeat(x[None], len(A), 0), A, B) <= tol).any() for x in W_):
@@ -743,6 +784,24 @@ def _key(a, b):
     return (int(a), int(b)) if a < b else (int(b), int(a))
 
 
+def _dict_at(lo, hi, d: dict, default: int, f=None) -> np.ndarray:
+    """[int(f(d[(lo[i], hi[i])])) if present else default] as an int array (vectorised dict.get on (int, int) keys)."""
+    lo, hi = np.asarray(lo, np.int64), np.asarray(hi, np.int64)
+    out = np.full(len(lo), default, int)
+    if not d or not len(lo):
+        return out
+    ks = list(d.keys())
+    K = (np.array([k[0] for k in ks], np.int64) << 32) | np.array([k[1] for k in ks], np.int64)
+    vals = np.array([d[k] if f is None else f(d[k]) for k in ks], int)
+    o = np.argsort(K, kind="stable")
+    K, vals = K[o], vals[o]
+    E = (lo << 32) | hi
+    pos = np.minimum(np.searchsorted(K, E), len(K) - 1)
+    hit = K[pos] == E
+    out[hit] = vals[pos[hit]]
+    return out
+
+
 class State:
     """A GenState with edge kinds (absent = vehicular, PED = stairs / stepped ramp) and the hybrid's own edits."""
 
@@ -772,8 +831,8 @@ class State:
         _, first = np.unique(ec[:, :2], axis=0, return_index=True)
         ec = ec[np.sort(first)]
         e = ec[:, :2]
-        kind = np.array([self.kinds.get((int(a), int(b)), VEH) for a, b in e], int)
-        st = np.array([s.raised.get((int(a), int(b)), (0, 0))[1] for a, b in e], int)
+        kind = _dict_at(e[:, 0], e[:, 1], self.kinds, VEH)
+        st = _dict_at(e[:, 0], e[:, 1], s.raised, 0, lambda x: x[1])
         return e, kind, ec[:, 2], st
 
     def view(self, mask_fn=None):
@@ -786,10 +845,12 @@ class State:
 
     def vadj(self):
         adj = [set() for _ in range(self.s.n)]
-        for a, b in self.s.live_edges():
-            if self.kinds.get(_key(a, b), VEH) == VEH:
-                adj[a].add(int(b))
-                adj[b].add(int(a))
+        e = self.s.live_edges()
+        if len(e):
+            veh = _dict_at(np.minimum(e[:, 0], e[:, 1]), np.maximum(e[:, 0], e[:, 1]), self.kinds, VEH) == VEH
+            for a, b in e[veh].tolist():                              # the same edges, in the same order
+                adj[a].add(b)
+                adj[b].add(a)
         return adj
 
     def split(self, a, b, p):
@@ -926,6 +987,158 @@ class Run:
         return int(hashlib.sha256(repr(sorted([a, b])).encode()).hexdigest()[:16], 16)
 
 
+def window_grades_batched(g, F, pc, window: float = H.G1_WINDOW_M) -> np.ndarray:
+    """hilltown.window_grades, value for value (speed only): the same polylines, arc positions, clipped windows and
+    np.interp calls per polyline, with the elementwise bilinear Terrain.sample run once over all polylines' window
+    ends instead of twice per polyline, and the results written back polyline by polyline in the same order. A
+    polyline's grades are a pure function of its vertices, the direction of each of its edges and their piece counts
+    (and of F and the window), so they are kept per F under that key and reused."""
+    wg = np.full(len(pc.length), np.nan)
+    if len(g.edges) == 0:
+        return wg
+    cache = F.__dict__.setdefault("_m20_wg_cache", {})
+    if len(cache) >= 500_000:
+        cache.clear()
+    nid = {(float(x), float(y)): i for i, (x, y) in enumerate(g.nodes)}
+    eid = {(int(a), int(b)): i for i, (a, b) in enumerate(g.edges)}
+    off = pc.off
+    IDX, VAL, MISS = [], [], []
+    XA, YA, XB, YB, LO, HI = [], [], [], [], [], []
+    for poly in H._M18.ground_polylines(g):
+        ids = [nid.get((float(x), float(y))) for x, y in poly]
+        es = [eid.get((min(u, v), max(u, v))) if u is not None and v is not None else None
+              for u, v in zip(ids[:-1], ids[1:])]
+        if any(e is None for e in es):
+            continue
+        ea = np.array(es, int)
+        fw = g.edges[ea, 0] == np.array(ids[:-1], int)
+        key = (float(window), poly.shape, poly.tobytes(), fw.tobytes(), pc.n[ea].tobytes())
+        idx = np.concatenate([np.arange(off[e], off[e + 1]) for e in es])
+        IDX.append(idx)
+        v = cache.get(key)
+        VAL.append(v)
+        if v is not None:
+            continue
+        seg = np.hypot(*np.diff(poly, axis=0).T)
+        s = np.r_[0, np.cumsum(seg)]
+        smid = []
+        for k_, (u, e) in enumerate(zip(ids[:-1], es)):
+            r = np.arange(off[e], off[e + 1])
+            f = (pc.k[r] + 0.5) / pc.n[e]
+            smid.append(s[k_] + (f if g.edges[e, 0] == u else 1 - f) * seg[k_])
+        smid = np.concatenate(smid)
+        lo = np.clip(smid - window / 2, 0, max(s[-1] - window, 0))
+        hi = np.minimum(lo + window, s[-1])
+        MISS.append((len(VAL) - 1, key, len(idx)))
+        LO.append(lo)
+        HI.append(hi)
+        XA.append(np.interp(lo, s, poly[:, 0]))
+        YA.append(np.interp(lo, s, poly[:, 1]))
+        XB.append(np.interp(hi, s, poly[:, 0]))
+        YB.append(np.interp(hi, s, poly[:, 1]))
+    if MISS:
+        za = F.T.sample(np.concatenate(XA), np.concatenate(YA))
+        zb = F.T.sample(np.concatenate(XB), np.concatenate(YB))
+        lo, hi = np.concatenate(LO), np.concatenate(HI)
+        val = np.abs((zb - za) / np.maximum(hi - lo, 1e-9) * 100)
+        o = 0
+        for j, key, n_ in MISS:
+            VAL[j] = cache[key] = val[o:o + n_].copy()
+            o += n_
+    for idx, v in zip(IDX, VAL):
+        wg[idx] = v
+    return wg
+
+
+def strokes_fast(g):
+    """network_outcomes.strokes, result for result (speed only). The deflection of every candidate pair is computed
+    vectorised; a node is then decided from those values only if every one of them is finite and more than 1e-4 deg
+    from DEFLECT_DEG and its candidates' deflections are more than 1e-4 deg apart (the vectorised and scalar values
+    differ by under 2e-6 deg, so the candidate set and its sorted order are the scalar ones); any other node runs
+    network_outcomes' own scalar code. The greedy pairing and the path walk are verbatim."""
+    e = NO._clean(g)
+    adj = NO._adj(g, e)
+    P = g.nodes
+    lim, M = NO.DEFLECT_DEG, 1e-4
+    deg = np.fromiter((len(x) for x in adj), int, len(adj))
+    pair: dict = {}
+    through = set()
+
+    def scalar(v):
+        nb = adj[v]
+        cand = []
+        for i in range(len(nb)):
+            for j in range(i + 1, len(nb)):
+                a, b = P[nb[i]] - P[v], P[nb[j]] - P[v]
+                c = a @ b / max(np.linalg.norm(a) * np.linalg.norm(b), 1e-9)
+                dev = 180.0 - math.degrees(math.acos(np.clip(c, -1, 1)))
+                if dev < lim:
+                    cand.append((dev, nb[i], nb[j]))
+        used = set()
+        for dev, a, b in sorted(cand):
+            if a in used or b in used:
+                continue
+            used |= {a, b}
+            pair[(v, a)], pair[(v, b)] = b, a
+            if len(nb) >= 3:
+                through.add(v)
+
+    for d in sorted(set(deg[deg >= 2].tolist())):
+        V = np.flatnonzero(deg == d)
+        NB = np.array([adj[v] for v in V], np.int64)
+        I, J = np.triu_indices(d, 1)                                  # the scalar loop's (i, j) order
+        A = P[NB[:, I]] - P[V][:, None]
+        B = P[NB[:, J]] - P[V][:, None]
+        with np.errstate(all="ignore"):
+            c = (A * B).sum(-1) / np.maximum(np.hypot(A[..., 0], A[..., 1]) * np.hypot(B[..., 0], B[..., 1]), 1e-9)
+            dev = 180.0 - np.degrees(np.arccos(np.clip(c, -1, 1)))
+        cand = dev < lim
+        sure = np.isfinite(dev).all(1) & (np.abs(dev - lim) > M).all(1)
+        dc = np.where(cand, dev, np.inf)
+        o = np.argsort(dc, axis=1, kind="stable")
+        if len(I) >= 2:
+            ds = np.take_along_axis(dc, o, 1)
+            with np.errstate(invalid="ignore"):
+                gap = np.diff(ds, axis=1)
+            sure &= ~((gap <= M) & np.isfinite(ds[:, 1:])).any(1)
+        ncand = cand.sum(1)
+        for row, v in enumerate(V.tolist()):
+            if not sure[row]:
+                scalar(v)
+                continue
+            used = set()
+            nbr = NB[row]
+            for q in o[row, :ncand[row]]:
+                a, b = nbr[I[q]], nbr[J[q]]
+                if a in used or b in used:
+                    continue
+                used |= {a, b}
+                pair[(v, a)], pair[(v, b)] = b, a
+                if d >= 3:
+                    through.add(v)
+    seen, out = set(), []
+    for a, b in e:
+        if (a, b) in seen:
+            continue
+        path = [a, b]
+        prev, cur = a, b
+        while (cur, prev) in pair and (cur, pair[(cur, prev)]) not in seen and len(path) <= g.n:
+            nxt = pair[(cur, prev)]
+            seen |= {(cur, nxt), (nxt, cur)}
+            path.append(nxt)
+            prev, cur = cur, nxt
+        prev, cur = b, a
+        back = []
+        while (cur, prev) in pair and (cur, pair[(cur, prev)]) not in seen and len(back) <= g.n:
+            nxt = pair[(cur, prev)]
+            seen |= {(cur, nxt), (nxt, cur)}
+            back.append(nxt)
+            prev, cur = cur, nxt
+        seen |= {(a, b), (b, a)}
+        out.append(back[::-1] + path)
+    return out, through
+
+
 class Analysis:
     """Pieces, 30 m-window grades, steep runs (> cap; back-to-back runs less than 30 m apart are one run, D4a 1)
     and forced stretches (> force) of the vehicular network."""
@@ -935,18 +1148,23 @@ class Analysis:
         self.G, _ = st.view(lambda k: k == VEH)
         G = self.G
         self.pc = H.pieces(G, F)
-        self.wg = H.window_grades(G, F, self.pc)
+        self.wg = window_grades_batched(G, F, self.pc)
         self.runs, self.forced = [], []
         if not len(G.edges):
             return
         apex = hairpin_windows(G)
+        boxes = window_boxes(apex)
         eid = {(int(a), int(b)): i for i, (a, b) in enumerate(G.edges)}
         off, pc = self.pc.off, self.pc
         mids = (pc.p0 + pc.p1) / 2
-        for path in strokes(G)[0]:
+        hot = np.bincount(pc.edge, weights=np.nan_to_num(self.wg, nan=0.0) > min(P.cap, P.force),
+                          minlength=len(G.edges)) > 0          # edges with a piece above a threshold
+        for path in strokes_fast(G)[0]:
+            es_ = [eid[_key(u, v)] for u, v in zip(path[:-1], path[1:])]
+            if not any(hot[e] for e in es_):                          # no stretch on this stroke (speed only)
+                continue
             idx, arc = [], [0.0]
-            for u, v in zip(path[:-1], path[1:]):
-                e = eid[_key(u, v)]
+            for (u, v), e in zip(zip(path[:-1], path[1:]), es_):
                 r = np.arange(off[e], off[e + 1])
                 idx.append(r if G.edges[e, 0] == u else r[::-1])
                 arc.append(arc[-1] + float(pc.length[r].sum()))
@@ -957,10 +1175,13 @@ class Analysis:
             pos = np.r_[0, np.cumsum(pc.length[idx])]
             w = np.nan_to_num(self.wg[idx], nan=0.0)
             for thr, out, gap in ((P.cap, self.runs, P.ramp_gap_m), (P.force, self.forced, 0.0)):
-                for x0, x1 in merged_stretches(w > thr, pc.length[idx], gap):
+                steep = w > thr
+                if not steep.any():                                 # no stretch (speed only)
+                    continue
+                for x0, x1 in merged_stretches(steep, pc.length[idx], gap):
                     ix = idx[x0:x1]
                     out.append(Run(list(path), S, float(pos[x0]), float(pos[x1]), ix, float(pos[x1] - pos[x0]),
-                                   float(w[x0:x1].max()), mids[ix], _touches(apex, pc.p0[ix], pc.p1[ix])))
+                                   float(w[x0:x1].max()), mids[ix], _touches(apex, pc.p0[ix], pc.p1[ix], boxes=boxes)))
 
     def short_ramp(self, r: Run) -> bool:
         """<= 60 m and <= 25 %; <= 40 m and <= 20 % if the run holds a hairpin apex (D4a 1)."""
@@ -1291,10 +1512,12 @@ class Hybrid:
 
     def joined(self, st: State, A: int, B: int) -> bool:
         """G1 rule (1): A and B joined in the drivable subgraph with detour <= 4 (choice 15)."""
+        self._joined_an = None
         straight = float(np.hypot(*(st.s.nodes[A] - st.s.nodes[B])))
         if A == B or straight < 1e-6:
             return True
         an = Analysis(st, self.geo.F, self.P)
+        self._joined_an = an                                          # h2 reuses it if st is adopted as is
         nodes, edges = H.split_graph(an.G, an.pc, an.drivable())
         if not len(edges):
             return False
@@ -1336,7 +1559,10 @@ class Hybrid:
     def _same_kept(self, r: Run) -> bool:
         if not self.kept_mids:
             return False
-        d, _ = cKDTree(np.vstack(self.kept_mids)).query(r.mids)
+        kt = getattr(self, "_kept_tree", None)                        # kept_mids only grows: one tree per length
+        if kt is None or kt[0] != len(self.kept_mids):
+            kt = self._kept_tree = (len(self.kept_mids), cKDTree(np.vstack(self.kept_mids)))
+        d, _ = kt[1].query(r.mids)
         return bool((d <= 2.0).mean() >= 0.5)
 
     def h2(self):
@@ -1346,9 +1572,11 @@ class Hybrid:
         log["short_ramps_initial"] = sum(an.short_ramp(r) for r in an.runs)
         log["forced_initial"] = len(an.forced)
         cap = 50 + 10 * (len(an.runs) + len(an.forced))
-        for it in range(cap):
+        nxt = an          # the Analysis of self.st when it is known (speed only: Analysis is a pure function of the
+        for it in range(cap):                    # state, and a state is never edited once adopted or left unadopted)
             if it:
-                an = Analysis(self.st, self.geo.F, P)
+                an = nxt if nxt is not None else Analysis(self.st, self.geo.F, P)
+            nxt = an                                                  # self.st unchanged unless replaced below
             forced = [r for r in an.forced if not self._same_kept(r)]
             if forced:                                                # D4: a piece above 30 % becomes stairs regardless
                 r = _order(forced)[0]
@@ -1359,6 +1587,7 @@ class Hybrid:
                     self.kept_mids.append(r.mids)
                     continue
                 pcs, m = self._cutoff(self.st, st2)
+                nxt = None
                 log["forced_stairs"] += 1
                 log["forced_stairs_m"] += r.length
                 log["forced_cutoff_pieces"] += pcs
@@ -1380,6 +1609,7 @@ class Hybrid:
                 continue
             A, B, absorbed = pl
             if self.joined(st2, A, B):                                # (1) stairs
+                nxt = self._joined_an                                 # st2 is adopted unchanged
                 log["runs_stairs"] += 1
                 log["runs_stairs_m"] += r.length
                 log["stubs_absorbed_m"] += absorbed
@@ -1400,6 +1630,7 @@ class Hybrid:
                     log["switchback_added_m"] += added
                     log["stubs_absorbed_m"] += absorbed
                     self.st = st2
+                    nxt = None
                     self.gross += added
                     self.snapshot("H2")
                     continue
@@ -1409,7 +1640,7 @@ class Hybrid:
             log[{"room": "kept_failed_for_room", "smoothing": "kept_smoothing_fail",
                  "commit": "kept_commit_failure"}[why]] += 1
             self.kept_mids.append(r.mids)
-        an = Analysis(self.st, self.geo.F, P)
+        an = nxt if nxt is not None else Analysis(self.st, self.geo.F, P)
         log["short_ramps_final"] = sum(an.short_ramp(r) for r in an.runs)
         log["short_ramps_final_m"] = sum(r.length for r in an.runs if an.short_ramp(r))
         log["drivable_claim"] = int(log["runs_kept"] == 0)

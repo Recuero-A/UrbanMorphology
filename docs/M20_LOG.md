@@ -1662,3 +1662,66 @@ methodology and statistics, and games technical direction.
        10–30 %. Its flat density is the lowest.
   * **Consequence (D1):** TNg-H is not frozen. The frozen TNg (M18 TNg_s0, J) stays the backbone for D4 and hold-H.
     The TNg-H learning-curve runs (TNgH25_s0, TNgH50_s0) and the TNg-H checkpoints are kept as records only.
+* **D4e ruling 2, addendum: an output-identical speed-up of the hybrid (H1 / H2), under the same acceptance rules
+  (the commit carrying this entry).** The sampler speed-up (2d330f8) left H2 untouched: on the Perugia scratch (seed 1)
+  H12 took 10,690 s under d2652a4 and 14,467 s under 2d330f8, against 42 s for H1.
+  * **a. Profile** (cProfile, Perugia UC_2859 seed 1, H2 from the post-H1 state, code of 2d330f8).
+    * First 400 s of H2: `Analysis` (the steep-run detection re-run after every change) 99 %; inside it
+      `_touches` (does a run hold a hairpin window?) 89 %: every run was tested against every hairpin window of the
+      network, piece by piece (29.6 M `_seg_dist` calls in 400 s).
+    * After that fix, a whole-H2 profile: `Analysis` 81 % (`strokes` 41 %, window grades 20 %, hairpin windows 5 %);
+      `State.vadj` / `State.edges` 15 % (per-edge Python dict lookups).
+  * **The change** (`scripts/m20_hybrid.py` only; no frozen file, `generate.py` and `junction_reuse.py` untouched).
+    * `_touches`: an optional box pre-filter (`window_boxes`): a window whose box, widened by tol + 1 m, misses the
+      stretch's box is skipped; the survivors are tested by the old code. Windows with a non-finite vertex are never
+      skipped.
+    * `hairpin_windows`: per-polyline results cached by the polyline's bytes (a pure function of the polyline).
+    * `window_grades_batched` replaces `hilltown.window_grades` inside `Analysis` (hilltown is not edited): the same
+      polylines, arc positions, clipped windows and `np.interp` calls; the elementwise bilinear `Terrain.sample` runs once
+      over all window ends; results written back polyline by polyline; per-polyline values cached on the field `F`
+      under (window, vertex bytes, edge directions, piece counts).
+    * `strokes_fast` replaces `network_outcomes.strokes` inside `Analysis`: the deflection of every candidate pair is
+      vectorised; a node is decided from those values only if all are finite, more than 1e-4 deg from the 30 deg
+      threshold and its candidates are more than 1e-4 deg apart (vectorised and scalar values differ by under 2e-6 deg);
+      any other node runs the original scalar code. The pairing and the path walk are verbatim.
+    * `Analysis` skips strokes with no piece above min(cap, force) (they yield no run); `merged_stretches` is not
+      called for a threshold no piece exceeds.
+    * `h2` reuses an `Analysis` when its state is unchanged: after a kept run or a failed placement (`self.st` is not
+      replaced) and after stairs (the state `joined` analysed is adopted unedited). After a forced placement or a
+      switchback it is recomputed, as before.
+    * `_same_kept`: one KD-tree per length of `kept_mids` (append-only) instead of one per call.
+    * `State.edges` / `State.vadj`: the kinds / raised lookups vectorised (`_dict_at`); the same edges, in the same order,
+      added to the same sets.
+  * **Why the output cannot change.** Every pre-filter is conservative (a vertex within tol of a piece lies in the piece's
+    box + tol; a skipped stroke has no steep piece); caches hold pure functions of their keys; batched arithmetic is
+    elementwise and identical; reused analyses are of byte-identical states; set insertion order is kept.
+  * **b. Differential test** (working tree against `git show 2d330f8:scripts/m20_hybrid.py`; all equal in kind, ints and
+    float bytes), on 28 Perugia states: seeds 1 and 2, each the A0 state, the post-H1 state and 12 states taken during
+    H2 (every third analysis):
+    * `Analysis` (pieces' window grades, every run and forced stretch: path with element types, arc positions, pieces,
+      lengths, grade, midpoints, apex flag; `drivable`, `short_ramp`), cold and warm caches: 28 × 2;
+    * `window_grades_batched` against `hilltown.window_grades` on the vehicular, pedestrian and whole views: 84;
+    * `hairpin_windows`, cold and warm: 56; `strokes_fast` against `network_outcomes.strokes` on the vehicular and whole
+      views: 56, plus 6,000 synthetic stars and rings with deflections at 30 deg ± 1e-15…1e-7 and exact / near ties;
+    * `State.edges` and `State.vadj` (set iteration order included): 28;
+    * `_touches`: 228,000 calls (224,000 on the real states' windows, one in ten with the full window list, the rest
+      with random subsets; stretches = random runs of real pieces or random segments near windows; 30 % true), plus
+      4,000 synthetic with NaN windows.
+  * **c. Full replays** (`hybrid_job`, outputs to scratch only), Perugia seeds 1 and 2 from the stored A0 states:
+    * s01 against the stored d2652a4 run and the 2d330f8 re-run (which equal each other): the hybrid record (arms'
+      graphs, km, logs, events, unit logs, steep_left; timing fields seconds / cpu_s / maxrss_mb and the router's own
+      clock `router_s` removed) sha256 3ce0d7dc…, the snapshot pickle bytes c8fe6528… and the sealed log bytes
+      b2bd1b0d… are identical.
+    * s02 against the 2d330f8 re-run: identical in the same terms: hybrid record 7924f576…, snapshot pickle bytes
+      9ac8810e…, sealed log bytes a977ff0b….
+    * M19 Petra (TNg_s0, seed 1; the A0 replays bit for bit): `run_hybrid` old and new give identical graphs, kinds,
+      33 snapshots, logs, km, gross and final state pickle.
+  * **d.** All 467 tests pass.
+  * **Speed** (Perugia, 2 of the machine's processes while the dev-H look's 6 workers and MPS training run).
+    * s01: H2 266 s against 10,649 s (d2652a4 run) and 14,428 s (2d330f8 re-run): 40× / 54×. Whole hybrid job
+      (H1 arm + H12 arm) 385 s against 10,780 / 14,567 s: 28× / 38×.
+    * s02: H2 516 s against 35,873 s (2d330f8 re-run): 70×. Whole job 634 s against 36,016 s: 57×.
+    * H1 is unchanged (57 s here, 39–42 s in the reference runs: load and core placement, not code; the profile of the
+      unchanged code also showed 58 s).
+    * Peak memory per worker 0.75 GB (reference runs 0.95–1.16 GB).
+  * **c_m, hybrid part** (ruling 3): 0.11 and 0.17 worker-h per run (s01 / s02, wall = CPU), so about 0.14 worker-h.
