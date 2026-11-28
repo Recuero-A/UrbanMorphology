@@ -1592,3 +1592,14 @@ methodology and statistics, and games technical direction.
       deleted unread; only the seconds were printed.
     * The look's outputs (`outputs/m20/devlook/`), hold-H, study-H, the M12 test split and the M15 held-out metros are
       not opened.
+* **F7b. TNg-H learning curve (D1; one seed each, nested 25 / 50 / 100 % of the added towns; dev-H NLL).**
+
+  | Added hill data | 0–5 | 5–10 | 10–20 | 20–30 | > 30 |
+  |---|---|---|---|---|---|
+  | 0 % (TNg-32 s0) | 1.081 | 1.067 | 1.084 | 1.120 | 1.645 |
+  | 25 % (7 towns) | 0.904 | 0.819 | 0.759 | 0.734 | 1.209 |
+  | 50 % (13 towns) | 0.843 | 0.745 | 0.679 | 0.662 | 1.039 |
+  | 100 % (26 towns, TNg-H s0) | 0.732 | 0.652 | 0.594 | 0.583 | 0.817 |
+
+  * NLL is still falling at 100 % in every class (on > 30 %: −0.22 from 50 % to 100 %). By D1's reading, more hill
+    data would help; the 26-town set is not saturated. Reported as a limitation and a direction, not acted on in M20.
