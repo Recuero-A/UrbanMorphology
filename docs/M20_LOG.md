@@ -1530,3 +1530,65 @@ methodology and statistics, and games technical direction.
   * Descriptive: on 0–5 % land TNg-R is as good as TNg-H (0.72–0.75 vs 0.73–0.77). The flat-land gain over TNg-32
     comes from in-domain town windows, not from slope; the steep-land gain is specific to the hill data.
   * Condition 2 (sampler realism on dev-H) is pending; TNg-H is not frozen until it is met.
+* **D1-impl, condition 2 protocol (fixed before any generated network of a compared backbone exists or is seen).**
+  Code: `scripts/m20_tng_cond2.py`; outputs `outputs/m20/tng/cond2/` (archived in `configs/m20_pool/tng/cond2/`).
+  * **Generation unit: the 391 dev windows** (512 m, 256 m margin) of the 21 reference units, the condition-1 unit.
+    Reason: the cheapest faithful option. A window takes about 2 s on one CPU thread against ≥ 25 min for a 4096 m
+    domain (D4d/D4e), so 3 samples × 9 backbones fit in about 3 h of 2 processes. Real and generated are measured on
+    the identical footprint. Limitation, stated: tile mode cannot test whole-town connectivity; condition 2's metrics
+    are per-class shares and densities, which windows measure.
+  * **Sampler, identical for all 9 backbones.**
+    * The M14 tile sampler (`m14_sampler.sample_net`), NA-SMC as `methods.method("NA-SMC")`: network potentials
+      `configs/m13_potentials/TN.json`, the M14 λ_dead / λ_island, 4 particles. Plus M17 F1 + F4 (junction reuse 15 m,
+      degree prior 1.0; `m18_joint_round.F1F4`). No terrain potentials (tm_* empty; asserted), so not J's λ_dead 0.64
+      either. Reason: the literal D1 text; J's λ was fitted jointly with the potentials.
+    * All windows of a unit run as one `sample_net` call (batched tiles, as M18/M19 tile mode), in `towns_dev.pkl`
+      order. CPU, 1 torch thread, ≤ 2 processes. Reason: the CPU limit beside the dev-H look.
+    * The model sees its own trained input (the FABDEM-32 m dev window npz, `crop_tiles`). Reason: the recipe all three
+      were trained and NLL-scored on.
+    * The rules see the town build's 4 m GLO-30 window tile (`windows/<wid>.npz`), the dev-H generator's terrain.
+      Reason: the sampler stays the dev-H sampler; only the backbone changes.
+  * **Backbones and samples.**
+    * All 9 `best.pt` (TNg-32, TNg-H and TNg-R, seeds 0–2), paired by seed index as in condition 1: TNg-H s_k against
+      TNg-32 s_k.
+    * Inference seeds 1, 2 and 3 for every backbone: 3 samples per window, 567 jobs (backbone × unit × seed).
+      Reason: town values pool about 19 windows, and 3 samples give 63 generated values per backbone seed for the
+      distance, at about 3 h.
+    * TNg-R is reported descriptively only. The rule compares TNg-H with TNg-32 (D1 text).
+  * **Measure: the frozen D3 code** (`urbanmorph.metrics.hilltown`).
+    * Geometry and grade: convention geometry, 10 m pieces, grade on FABDEM 32 m.
+    * Unit: the D3 window unit, `m20_towns.hill_field(real, w)` (the 512 m square minus water).
+    * Per window and class, the code sums land, street km, graded km, km above 15 % grade and contour-index-weighted
+      km. A unit's value is the sum over its windows, so it uses the `unit_metrics` formulas on the window footprint.
+      `check` reproduces `unit_metrics` per window (max difference 7e-16).
+    * Real = the real window networks (`native`, the suite's input).
+    * Class groups: "10–30 %" = 10–20 and 20–30 pooled by length; "> 30 %"; flat 0–5 and 5–10 separately.
+  * **Definedness (D3 cells).**
+    * A town enters a group if its footprint has ≥ 0.05 km² of class land, and for share_gt15 and contour index also
+      ≥ 1 km of real street.
+    * Real-only counts (computed before any generation): 10–30 %: 21 towns; > 30 %: 20; 0–5 %: 14; 5–10 %: 19.
+    * Missing-cell rule (D3): a generated sample with under 1 km in a defined cell takes the worst value, the end of
+      [0, 1] farthest from the real median. These cells are counted and reported.
+  * **Distance, "closer to the real distribution": Wasserstein-1.**
+    * Between the real town values (defined towns, equal weight) and the generated (town, sample) values on the same
+      towns (each town equally weighted).
+    * Reason: W1 compares the whole distribution (location and spread) in the metric's own units, with no tuning. A
+      difference of medians would ignore spread.
+    * The paired per-town mean absolute error is reported descriptively.
+  * **Flat-land density check.**
+    * A generated town's density is its mean over the 3 samples.
+    * Per class (0–5, 5–10), the check passes if |mean over towns of generated − mean over towns of real| ≤ the
+      between-city SD of real.
+    * The SD is the sample SD (ddof 1) of the real town densities, over the defined real towns, on the same footprint.
+      Reason: the SD is a mean-scale spread; the footprint matches the generated one.
+  * **Decision.**
+    * Backbone seed k passes if all of these hold:
+      * TNg-H s_k's W1 is strictly below TNg-32 s_k's on all four of share_gt15 and contour index × 10–30 % and
+        > 30 % (D1 names both metrics on both groups);
+      * TNg-H s_k's density is within 1 SD on both flat classes.
+    * **Condition 2 is met if at least 2 of 3 seeds pass** (mirrors condition 1). If not, TNg-H is dropped (D1).
+  * **Disclosure.**
+    * One timing run used M18 TNg_s0, which is not a compared backbone: DUC_19289, 14 windows, 30 s. Its networks were
+      deleted unread; only the seconds were printed.
+    * The look's outputs (`outputs/m20/devlook/`), hold-H, study-H, the M12 test split and the M15 held-out metros are
+      not opened.
