@@ -1725,3 +1725,15 @@ methodology and statistics, and games technical direction.
       unchanged code also showed 58 s).
     * Peak memory per worker 0.75 GB (reference runs 0.95–1.16 GB).
   * **c_m, hybrid part** (ruling 3): 0.11 and 0.17 worker-h per run (s01 / s02, wall = CPU), so about 0.14 worker-h.
+* **D4e ruling 3 applied: R fixed (29 Nov, before seed block 5; no outcome field of any dev-H run read).**
+  * c_m, measured on the Perugia scratch under the final code (2d330f8 sampler, 04b59d1 hybrid) with the machine
+    loaded: A0 0.444 / 0.460 worker-h (seeds 1 / 2; 2d330f8 replays), hybrid 0.077 / 0.126 (04b59d1 replay, both arms),
+    measure 0.011 / 0.009. **c_m = 0.452 + 0.102 + 0.010 = 0.56 worker-h per run.**
+  * W = hours from launch (28 Nov 06:26:42Z) to 6 Dec 12:00 KST = 188.6 h; 6 W = 1,131 worker-h.
+  * R = max{r ∈ {24, 16, 12, 8, 6, 4} : 21 · r · c_m ≤ 6 W} = **24** (21 · 24 · 0.56 = 282). Hold-H uses R = 24.
+  * Disclosure: seed blocks 1–4 (A0) were launched before R was fixed, because R ≥ 4 under every outcome of the rule and
+    seed-major order makes those blocks part of any R. No outcome field was read; only process lines were watched.
+  * The hybrid stage of blocks 1–4 began on the pre-04b59d1 hybrid from a clean HEAD worktree (2 runs finished) and
+    continues on 04b59d1. Output identity across the two versions is verified (04b59d1 entry; operator replay of
+    Perugia s1–s2: records, snapshots and sealed logs byte-identical).
+  * Projected remaining look: A0 420 runs + hybrid 502 + measure 504 ≈ 245 worker-h ≈ 41 h on 6 workers.
