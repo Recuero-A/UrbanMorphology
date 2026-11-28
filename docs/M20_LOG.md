@@ -1516,3 +1516,17 @@ methodology and statistics, and games technical direction.
 
   * Added km per region, H / R: R1 470.9 / 479.0, R2 500.2 / 505.9, R3 62.5 / 63.3, R4 364.6 / 371.8 (matched).
   * Steep (≥ 20 %) km and region shares: TNg-H 546.1 (R1 .30, R2 .35, R3 .04, R4 .22, R5 .10); TNg-R 82.6 (R5 .64).
+* **F7. TNg-H freeze rule, condition 1 (dev-H NLL per slope class; `scripts/m20_tng_devnll.py`, best checkpoints;
+  archived in `configs/m20_pool/tng/`).** Mean pop NLL per decision on the 391 windows of the 21 reference units:
+
+  | Run | 0–5 | 5–10 | 10–20 | 20–30 | > 30 |
+  |---|---|---|---|---|---|
+  | TNg-32 s0 / s1 / s2 | 1.081 / 1.094 / 1.050 | 1.067 / 1.092 / 1.053 | 1.084 / 1.109 / 1.057 | 1.120 / 1.172 / 1.083 | 1.645 / 1.772 / 1.505 |
+  | TNg-R s0 / s1 / s2 | 0.720 / 0.753 / 0.749 | 0.746 / 0.784 / 0.786 | 0.767 / 0.797 / 0.807 | 0.839 / 0.882 / 0.874 | 1.219 / 1.363 / 1.363 |
+  | TNg-H s0 / s1 / s2 | 0.732 / 0.761 / 0.770 | 0.652 / 0.667 / 0.659 | 0.594 / 0.592 / 0.600 | 0.583 / 0.574 / 0.586 | 0.817 / 0.774 / 0.753 |
+
+  * Seeds paired by index: TNg-H is below both TNg-32 and TNg-R on 20–30 % and > 30 % in 3 of 3 seeds. **Condition 1
+    is met.**
+  * Descriptive: on 0–5 % land TNg-R is as good as TNg-H (0.72–0.75 vs 0.73–0.77). The flat-land gain over TNg-32
+    comes from in-domain town windows, not from slope; the steep-land gain is specific to the hill data.
+  * Condition 2 (sampler realism on dev-H) is pending; TNg-H is not frozen until it is met.
