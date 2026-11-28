@@ -1603,3 +1603,62 @@ methodology and statistics, and games technical direction.
 
   * NLL is still falling at 100 % in every class (on > 30 %: −0.22 from 50 % to 100 %). By D1's reading, more hill
     data would help; the 26-town set is not saturated. Reported as a limitation and a direction, not acted on in M20.
+* **F8. TNg-H freeze rule, condition 2: NOT MET (0 of 3 seeds). By D1, TNg-H is dropped.**
+  * Protocol: the D1-impl condition 2 protocol, commit 2bc20b1, as fixed. Code `scripts/m20_tng_cond2.py`; archived in
+    `configs/m20_pool/tng/cond2/`.
+  * The run: 567 jobs, 391 windows × 9 backbones × inference seeds 1–3. 16,912 job-s; 2.36 h wall on 2 CPU processes
+    (1 thread each).
+  * Wasserstein-1 to the real town-level distribution (lower is closer). Real n: 21 towns on 10–30 %, 20 on > 30 %.
+    Density in km/km² of class land, with (generated − real) / between-city SD in brackets. Real density: 0–5 % mean
+    14.20, SD 4.00; 5–10 % mean 15.40, SD 5.15.
+
+    | Run | share > 15 %, 10–30 | CI, 10–30 | share > 15 %, > 30 | CI, > 30 | Density 0–5 | Density 5–10 |
+    |---|---|---|---|---|---|---|
+    | TNg-32 s0 | 0.046 | 0.032 | 0.090 | 0.074 | 8.20 (−1.50) | 9.33 (−1.18) |
+    | TNg-32 s1 | 0.038 | 0.024 | 0.096 | 0.082 | 9.64 (−1.14) | 11.12 (−0.83) |
+    | TNg-32 s2 | 0.050 | 0.036 | 0.096 | 0.082 | 8.78 (−1.35) | 10.24 (−1.00) |
+    | TNg-H s0 | 0.084 | 0.066 | 0.143 | 0.114 | 8.67 (−1.38) | 8.99 (−1.24) |
+    | TNg-H s1 | 0.074 | 0.059 | 0.142 | 0.113 | 8.57 (−1.41) | 8.69 (−1.30) |
+    | TNg-H s2 | 0.079 | 0.060 | 0.135 | 0.105 | 9.07 (−1.28) | 10.14 (−1.02) |
+    | TNg-R s0 (descriptive) | 0.085 | 0.057 | 0.105 | 0.093 | 8.75 (−1.36) | 10.13 (−1.02) |
+    | TNg-R s1 (descriptive) | 0.071 | 0.039 | 0.115 | 0.092 | 7.90 (−1.57) | 8.56 (−1.33) |
+    | TNg-R s2 (descriptive) | 0.076 | 0.046 | 0.145 | 0.128 | 6.48 (−1.93) | 7.18 (−1.59) |
+
+  * **The rule.**
+    * In every seed, TNg-H is farther from real than TNg-32 on all four shape cells. That is 12 of 12 comparisons
+      lost, so the shape part fails.
+    * Its flat density is more than 1 SD below real on both classes in every seed, so the density part fails too.
+    * Seeds passing: 0 of 3. **Condition 2 is not met. TNg-H is dropped (D1)**, although it met condition 1 (F7).
+  * **Direction** (generated median against real median).
+    * **Share of length above 15 %, generated is too gentle.**
+      * 10–30 %: TNg-H 0.118–0.122, TNg-32 0.131–0.141, real 0.179.
+      * > 30 %: TNg-H 0.150–0.162, TNg-32 0.201–0.209, real 0.305.
+    * **Contour index, generated hugs the contours too much** (CI = |cos| to the fall line).
+      * 10–30 %: TNg-H 0.43–0.44, TNg-32 0.45–0.47, real 0.465.
+      * > 30 %: TNg-H 0.21, TNg-32 0.24–0.26, real 0.305.
+    * Real steep-land streets climb more directly than any generator does. TNg-H is the most contour-bound and the
+      gentlest of the three.
+  * **Robustness (descriptive, `sensitivity_drop_worst.json`).**
+    * The D3 missing-cell rule gave TNg-H 1–3 worst cells per group out of 60–63 values, against 0–2 for TNg-32.
+      Most are DUC_58086 on 10–30 % land, with 0.4–0.9 km against ≥ 1 km required.
+    * Dropping those cells, or using their raw values, leaves all 12 comparisons lost.
+    * The paired per-town MAE also favours TNg-32 in every cell and seed (`report.json`).
+  * **Surprising, for D6 and M21 (descriptive; it does not change the verdict).**
+    1. **The flat-density part fails for every backbone**, TNg-32 and TNg-R included. In this window-mode sampler,
+       all 9 build about 55–65 % of real density in every slope class. Mean density across backbones:
+       * 0–5 %: 6.5–9.6 against 14.2;
+       * > 30 %: 3.9–6.9 against 9.2.
+
+       This is the opposite of the whole-town excess (about 3× flat density at Petra, M19 framing). It looks like a
+       property of the tile sampler on these windows (each window starts empty, with no border continuity), not of
+       the backbones. So 2b had little power to separate them. The pre-registered rule is applied as written.
+    2. **Condition 1 and condition 2 disagree.** TNg-H's large dev-H NLL gain on steep land (F7: 0.75–0.82 against
+       1.51–1.77 on > 30 %) does not carry over to the sampler. Under NA-SMC + F1 + F4 it produces gentler,
+       more contour-following steep streets than TNg-32, farther from real.
+       * A plausible mechanism, not tested: on steep land the network potentials, the grade rules and the
+         4-particle selection act on the proposals. TNg-H's sharper proposals may make those terms favour gentle
+         continuations more often.
+    3. TNg-R (descriptive) sits between the other two on > 30 % land and is closest to TNg-32 on contour index
+       10–30 %. Its flat density is the lowest.
+  * **Consequence (D1):** TNg-H is not frozen. The frozen TNg (M18 TNg_s0, J) stays the backbone for D4 and hold-H.
+    The TNg-H learning-curve runs (TNgH25_s0, TNgH50_s0) and the TNg-H checkpoints are kept as records only.
