@@ -2169,3 +2169,13 @@ methodology and statistics, and games technical direction.
   * Reading: M20 + H3 puts the right amount of street in roughly the right places but as fragmented micro-block mazes;
     M21 is connected, drivable and structured but covers only flat patches (no branching above 10 % slope; the terrain
     centre landed on the domain edge in UC_5077). The KAIST-tuned M21 rules do not transfer to steep towns.
+* **X4. Literature review for M21 novelty (30 Nov).** `docs/M21_LITERATURE.md` (48 references, each marked by how
+  it was verified; operator spot-checked Fang et al. 2022 IJGIS 36(10), doi 10.1080/13658816.2022.2072849, and
+  RoadWeaver, arXiv 2608.11580 — both exist; RoadWeaver targets lane-level HD maps for driving simulation).
+  Verdict: (i) learned terrain model inside a procedural skeleton — incremental (Fang 2022, Nishida 2016, RoadWeaver
+  cover the halves); (ii) stair typing with a drivability guarantee — not found in prior work, engineering-level;
+  (iii) density gate — incremental; (iv) hill-town benchmark + pre-registered metric audit — clearly new in this
+  field; (v) "generators are too gentle on steep land" — new as a finding (Boeing 2022 has real grades, no generator
+  comparison); (vi) terrain → density map — done (Zhou et al. 2024, CAVW; cite, do not claim). Recommended framing:
+  evaluation-led paper (benchmark + grade finding) for CEUS / EPB-B, M21 as the strongest baseline; Fang 2022 to be
+  re-run if IJGIS. A Scopus / WoS search is still needed before submission.
