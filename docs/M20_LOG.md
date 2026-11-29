@@ -2157,3 +2157,15 @@ methodology and statistics, and games technical direction.
     seed-to-seed length variation, rules not checked on train-H. Figures
     `outputs/m21/figures/kaist_structure_{prototype,ingredients}.png`; GLB
     `outputs/trialcities/kaist_tropical/kaist_m21_structure_s1/`.
+* **X2. Exploratory: every generator on two steep train-H towns (30 Nov, 01:00).** UC_1376 (Nova Friburgo; 64 % of
+  land > 20 %, 43 % > 30 %) and UC_5077 (Yemen; 72 % > 20 %, 59 % > 30 %); seed 1; stored M20 runs reused; M21 C-proc
+  with X1's KAIST thresholds unchanged. Branch m21-structure 99bfd1d (`scripts/m21_steep.py`). Figures
+  `outputs/m21/figures/steep_UC_{1376,5077}_all_models.png`; metrics `data/processed/m21/steep/*/metrics.md`.
+  * UC_1376, km in the unit / pieces (largest share) / median block: real 106 / 16 (96 %) / 1.0 ha; M20 A0 144 / 136
+    (23 %) / 0.02; M20 + H3 96 / 130 (33 %) / 0.02; + H1/H2 102 / 92 (33 %); M21 C-proc 26 / 1 (100 %) / 1.2 ha.
+  * UC_5077: real 31 / 5 (97 %) / 22 ha; M20 A0 150 / 87 (58 %); M20 + H3 71 / 103 (51 %); M21 C-proc 17 / 1 (100 %)
+    / 3.1 ha.
+  * Share of length on > 15 % grade: real 19–20 %; every generator 1–9 % (F8's direction).
+  * Reading: M20 + H3 puts the right amount of street in roughly the right places but as fragmented micro-block mazes;
+    M21 is connected, drivable and structured but covers only flat patches (no branching above 10 % slope; the terrain
+    centre landed on the domain edge in UC_5077). The KAIST-tuned M21 rules do not transfer to steep towns.
