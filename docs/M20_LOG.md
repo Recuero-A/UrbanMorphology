@@ -2137,3 +2137,23 @@ methodology and statistics, and games technical direction.
   (ungated s1 had 4.40 km of stairs/ramps: the gate removed most fall-line streets, as G expected). Visual: the ridge
   mazes are gone and coverage spreads over most of the domain, but the fabric is still many small tortuous
   fragments, not a connected town with arterials; flat land remains ~4× real vehicular density in the square.
+* **X1. M21 exploratory: town-structure prototype on KAIST (30 Nov, 00:45).** Not part of M20's frozen design; KAIST
+  only; thresholds set by eye. Branch `m21-structure` (12e1c26, a43ca1c, e149ffa; new files `scripts/m21_structure.py`,
+  `scripts/m21_fig.py` only). Rules on top of the M20 generator + H3: (A) growth only from the network (one terrain-
+  chosen centre seed, then branch points on existing streets); (B) 30 m parallel-street spacing with snap-to-T, 0.15 ha
+  minimum face, 40 m junction spacing; (C) main roads as fixed input, real OSM major roads (C-real) or procedural
+  grade-capped least-cost routes from the centre (C-proc, no street data); (D) temperature 0.3, continuation turn
+  penalty, grade-checked 8 m simplification; (E) fragments < 200 m dropped, spurs < 60 m pruned, components joined by
+  H1 routing; (F) centre-to-edge falloff of the H3 threshold (1 → 0.45), no branching above 10–20 % slope.
+  * KAIST, 2 km square: real vehicular 16.1 km (57 with service), median block 0.41 ha, largest piece 96 %. M20 gate
+    only s1: 71.5 km, 111 pieces (largest 27 %), median block 0.01 ha. **C-proc s1: 46.1 km, 1 piece (100 %), dead
+    ends 15 %, median block 0.50 ha**; s2: 44.8 km, the same structure. C-real s1: 25.5 km, 6 pieces (94 %), sparse
+    and tortuous local fabric.
+  * A bug in the prototype's network-distance cache (keyed on object ids reused after resampling) made same-seed runs
+    differ; fixed by keying on the step counter, identical reruns verified; the affected runs were set aside and used
+    nowhere.
+  * Visual: connected, with a main-road hierarchy along the valleys and empty ridges. Still wrong: polygonal local
+    streets, flat plain under-filled while gentle hills fill, about 3× real vehicular km in the square, large
+    seed-to-seed length variation, rules not checked on train-H. Figures
+    `outputs/m21/figures/kaist_structure_{prototype,ingredients}.png`; GLB
+    `outputs/trialcities/kaist_tropical/kaist_m21_structure_s1/`.
