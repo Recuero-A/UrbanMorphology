@@ -67,6 +67,7 @@ GRID = (1.0, 1.25, 1.6, 2.0)
 CLASSES = ("0-5", "5-10", "10-20", "20-30", "30-inf")
 CELL_MIN_KM2 = 0.05
 TIE = 0.02
+D5B_EXCLUDED = ("DUC_18180", "DUC_8690", "DUC_16043", "DUC_26559")  # D5b: the 8192 m towns, compute only (rho_c keeps 26)
 TIMING = ("seconds", "run_s", "setup_s", "cpu_s", "maxrss_mb")
 
 
@@ -384,12 +385,13 @@ def stage_fit(a) -> int:
         gen[k] = {t: json.loads((d / f"{t}.json").read_text()) for t in ids if (d / f"{t}.json").exists()}
         for t, x in gen[k].items():
             land_check.append(all(abs(x["m"][f"land_km2@{c}"] - real[t][f"land_km2@{c}"]) < 1e-9 for c in CLASSES))
-    done_all = [t for t in ids if all(t in gen[k] for k in GRID)]
+    fit_set = [t for t in ids if t not in D5B_EXCLUDED]              # D5b: 22 towns
+    done_all = [t for t in fit_set if all(t in gen[k] for k in GRID)]
     res = {"towns_all_grid": len(done_all), "towns": done_all, "land_identical_gen_real": all(land_check),
            "rho": json.loads(RHO.read_text())["rho"], "rows": {}}
     rows_t = []
     for k in list(GRID) + [math.inf]:
-        T = [t for t in (done_all if math.isfinite(k) else ids) if t in gen[k]]
+        T = [t for t in done_all if t in gen[k]]                   # kappa = inf on the same towns
         if not T:
             continue
         st = statistic({t: gen[k][t]["m"] for t in T}, real)
@@ -406,6 +408,7 @@ def stage_fit(a) -> int:
                "rounds_used_median": float(np.median(rr("rounds_used"))),
                "cap_hits": int(sum(bool(x) for x in rr("round_cap_hit"))), "runs_logged": len(R),
                "wall_s_mean": float(np.mean(rr("wall_s"))), "wall_s_max": float(max(rr("wall_s"))),
+               "cpu_s_mean": float(np.mean(rr("cpu_s"))),
                "maxrss_mb_max": float(max(rr("maxrss_mb"))),
                "components_median": float(np.median([gen[k][t]["components"] for t in T])),
                "lcc_len_share_median": float(np.median([gen[k][t]["lcc_len_share"] for t in T]))}
@@ -425,7 +428,8 @@ def stage_fit(a) -> int:
                 x[f"real@{c}"] = real[t][f"street_km@{c}"] / la if la >= CELL_MIN_KM2 else np.nan
             rows_t.append(x)
     grid_rows = [res["rows"][ktag(k)] for k in GRID if ktag(k) in res["rows"]]
-    complete = len(done_all) == 26 and len(grid_rows) == len(GRID)
+    complete = len(done_all) == len(fit_set) and len(grid_rows) == len(GRID)
+    res["d5b_excluded"] = list(D5B_EXCLUDED)
     if grid_rows:
         best = min(r["S"] for r in grid_rows)
         sel = min((r for r in grid_rows if r["S"] <= best + TIE), key=lambda r: r["kappa"])
@@ -436,7 +440,8 @@ def stage_fit(a) -> int:
     (OUT / "kappa_fit.json").write_text(json.dumps(res, indent=1, default=float))
     pd.DataFrame(rows_t).to_csv(OUT / "kappa_fit_towns.csv", index=False)
     md = [f"# H3 kappa fit on train-H (D5 ruling 3; plan item 5){'' if complete else ' — PARTIAL'}", "",
-          f"Towns with every grid kappa done: {len(done_all)} of 26. rho_c (km/km2): "
+          f"Towns with every grid kappa done: {len(done_all)} of {len(fit_set)} (D5b: the 8192 m towns "
+          f"{', '.join(D5B_EXCLUDED)} excluded, compute only). rho_c (all 26 towns) (km/km2): "
           + ", ".join(f"{c} {v:.2f}" for c, v in res["rho"].items()) + ".", "",
           "S = mean over classes of |log(median gen density / median real density)|; towns with >= 0.05 km2 of class "
           "land. Generated network clipped to the unit polygon as the real one (clip_pieces + native_graph).", "",
