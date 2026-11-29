@@ -2129,3 +2129,11 @@ methodology and statistics, and games technical direction.
   * Operator note for D4b: the per-class mismatch comes from ρ_c being a ceiling that steep land never reaches (J
     builds little there) while flat land saturates at κ·ρ_c; one scalar κ cannot fix both. Not acted on: ruling 3
     allows one fitted scalar and no second H3 design.
+* **F12. KAIST demo with the fitted gate (exploratory; 29 Nov).** Real ρ_c, κ = 1.25, seeds 1–2, hybrid on seed 1
+  (`data/processed/m20/h3/kaist_fit_k1.25/`; figure `outputs/m20/figures/kaist_densitycap_fitted.png`). 2 km square /
+  domain km: real vehicular 16.1 / 177 (41 km of service roads in the square not counted); ungated s1 163 / 535;
+  gated s1 71.5 / 283 (50 of 64 windows, 13,017 rounds, ended on its own, 454 s); gated s2 61.9 / 253 (53 windows,
+  387 s). Hybrid on gated s1 (29 s): connectors 2.09 km, switchbacks 0.15 km, stairs/ramps 0.15 km in the square
+  (ungated s1 had 4.40 km of stairs/ramps: the gate removed most fall-line streets, as G expected). Visual: the ridge
+  mazes are gone and coverage spreads over most of the domain, but the fabric is still many small tortuous
+  fragments, not a connected town with arterials; flat land remains ~4× real vehicular density in the square.
