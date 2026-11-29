@@ -2113,3 +2113,19 @@ methodology and statistics, and games technical direction.
   any κ-fit statistic was read by the operator; the selection rule of ruling 3 is otherwise unchanged and is applied to
   the 22 towns. As with RC_175819 in the look, the exclusion and its reason are reported. ρ_c keeps all 26 (real data).
   For the committee to confirm at D4b.
+* **F11. κ fit on train-H (plan item 5; 22 towns per D5b): κ = 1.25 selected; acceptance a(iii) passes (29 Nov).**
+  Branch `m20-h3`: ce34567 (driver `scripts/m20_h3_fit.py`), be58f5b (D5b set). Outputs `outputs/m20/h3/kappa_fit.*`.
+  * a(iii): DUC_18136 κ = ∞ shadow replay vs the stored ungated train-H run: 31 keys identical (graph sha256
+    88e201df…4bcb both); timing keys excluded.
+  * S (D14 statistic, median generated ÷ median real per class, unit crop as the real network): κ = 1.0 0.752,
+    **1.25 0.716**, 1.6 0.746, 2.0 0.726; ∞ (descriptive) 0.976. 2.0 lies within the 0.02 tie and the tie goes to the
+    smaller κ. Rule applied unchanged.
+  * At κ = 1.25 the per-class ratios are 1.85 / 1.77 / 1.16 / 0.49 / 0.22 (flat → steep): the gate shrinks the whole
+    network rather than matching each class. Flat land stays over-built; steep land becomes under-built. S is not
+    monotone in κ and the margin is 0.010.
+  * Ruling 8 logs at κ = 1.25: 15 % of extension candidates gated; 0 of 22 cap hits; median 6,445 rounds; mean 271 s
+    per run (ungated 1,353 s). Fragmentation: median 115 components (ungated 54); largest piece 0.20 of length (0.41).
+    This bears on acceptance e (geo_connected), still to run with f.
+  * Operator note for D4b: the per-class mismatch comes from ρ_c being a ceiling that steep land never reaches (J
+    builds little there) while flat land saturates at κ·ρ_c; one scalar κ cannot fix both. Not acted on: ruling 3
+    allows one fitted scalar and no second H3 design.
