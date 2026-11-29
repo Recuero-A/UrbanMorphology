@@ -347,9 +347,11 @@ class RoundLog:
         return super().contexts(items)
 
 
-def a0_sampler(sid: str, P, delta: str, seed: int):
+def a0_sampler(sid: str, P, delta: str, seed: int, gate: dict | None = None):
     """The M19 A0 sampler of m19_arms.job (site branch), on the town's TownSite domain, initialised for ``seed``; with
-    the D4d round cap (tc_global.round_cap) and the pass-through RoundLog."""
+    the D4d round cap (tc_global.round_cap) and the pass-through RoundLog. ``gate`` (M20 D5 ruling 3, H3; None = off,
+    the sampler exactly as before): {"kappa", "rho" (JSON path or dict), "shadow", "field": "t32" | "glo"} adds the
+    density gate (graphs/density_gate.DensityGate) first in the bases; see ``make_gate``."""
     import torch
     from m16_kaist_all import AnchoredGlobalNet
     from m19_arms import Arm
@@ -367,13 +369,37 @@ def a0_sampler(sid: str, P, delta: str, seed: int):
     site = TownSite(sid, P)
     big = site.domain()
 
-    class S_(RoundLog, Arm, AnchoredGlobalNet):
-        pass
+    if gate is None:
+        class S_(RoundLog, Arm, AnchoredGlobalNet):
+            pass
+    else:
+        from urbanmorph.graphs.density_gate import DensityGate
+
+        class S_(DensityGate, RoundLog, Arm, AnchoredGlobalNet):
+            pass
     sm = S_(model, {**big, "site": f"{site.cfg['id']}_{METHOD}"}, site.L, names, norm, pots, cfg)
     sm.anchor = None
     sm._arm_init("A0", seed)
     sm.voc_log = None
+    if gate is not None:
+        sm.h3 = make_gate(gate, sid, P, site, big)
     return sm, site, over
+
+
+def make_gate(gate: dict, sid: str, P, site, big):
+    """H3's Gate: rho from ``gate["rho"]``; the 32 m field from the town record's FABDEM 32 m (``field`` "t32", M1's
+    grid) or, for sites without one, from the GLO-30 4 m domain averaged to 32 m (``field`` "glo")."""
+    from urbanmorph.graphs.density_gate import Gate, GateField
+    kappa = float(gate.get("kappa", math.inf))
+    shadow = bool(gate.get("shadow", False))
+    if not (math.isfinite(kappa) or shadow):
+        return Gate(kappa, None, None)
+    if gate.get("field", "t32") == "t32":
+        from m20_towns import load_town
+        F = GateField.from_t32(load_town(sid, P)["terrain32"], site.L)
+    else:
+        F = GateField.from_domain(big, site.L)
+    return Gate(kappa, gate["rho"], F, shadow=shadow)
 
 
 def parts_fingerprint(sm) -> str:
@@ -394,11 +420,12 @@ def a0_job(spec) -> dict:
     from urbanmorph.graphs.tc_global import round_cap
     import site_benchmark as sb
     from urbanmorph.experiments.graph_io import graph_to_json
-    split, sid, seed, delta, base, replay = spec
+    split, sid, seed, delta, base, replay = spec[:6]
+    gate = spec[6] if len(spec) > 6 else None                   # M20 D5 H3 (None = off: the job as before)
     lay = Layout(split, delta, base)
     P = paths(split)
     t0, c0 = time.time(), time.process_time()
-    sm, site, over = a0_sampler(sid, P, delta, seed)
+    sm, site, over = a0_sampler(sid, P, delta, seed, gate)
     t1 = time.time()
     gs = sm.run(seed)
     t_run = time.time() - t1
@@ -444,6 +471,14 @@ def a0_job(spec) -> dict:
            "km_domain": km(gs[0]), "km_limits": km(sb.crop(gs[0], mask, site)), "maxrss_mb": maxrss_mb(),
            "torch_threads": 1}
     fj, fs = lay.a0(sid, seed)
+    if gate is not None:                                         # H3 logs (D5 ruling 8); the record keeps its keys
+        h3 = {**sm.h3.summary(), "field": gate.get("field", "t32"), "rho_source": str(gate.get("rho")),
+              "rounds_used": rec["rounds_used"], "max_rounds": max_rounds, "windows_started": rec["windows_started"],
+              "windows": rec["windows"], "km_domain": rec["km_domain"], "km_limits": rec["km_limits"],
+              "graph_sha256": sha, "run_s": t_run}
+        if math.isfinite(sm.h3.kappa):
+            rec["h3"] = h3
+        put_json(fj.with_name(fj.name.replace(".json.gz", ".h3.json")), h3)
     put_pkl(fs, {"state": st, "stats": sm.stats, "graph_sha256": sha})
     put_jgz(fj, rec)
     return {k: rec[k] for k in ("town", "seed", "seconds", "cpu_s", "run_s", "forward_passes", "km_domain",
