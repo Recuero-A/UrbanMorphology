@@ -2194,3 +2194,12 @@ methodology and statistics, and games technical direction.
     walk fitted per town can largely reproduce; density, connectivity and steep-land avoidance come from the rules,
     the gate and the main roads. With 3 seeds the separation test is weak. No "learned fabric" claim is supported for
     M21 as configured (consistent with D4's wording rule and D5 ruling 8).
+* **X5. Exploratory: every generator on Petra (30 Nov).** Branch m21-structure 8982366 (`scripts/m21_petra.py`).
+  New whole-town Petra record (`data/processed/m21/petra/wholetown/`, unit = M18/M19 city limits, 4096 m domain,
+  FABDEM 32 m + GLO-30 4 m as every M20 town; OSM pinned 27 Nov via maps.mail.ru). Guard: no listed settlement
+  overlaps the domain (Wadi Musa, DUC_27099, a dev-H descriptive anchor, lies ~30 m outside it; the guard refuses
+  any overlap). Figures `outputs/m21/figures/petra_all_models_{generated_only,vs_real}.png`; table
+  `data/processed/m21/petra/metrics.md`. In the unit, seed 1: real (incl. service/track) 4.7 km; M19 A0 18.3;
+  M20 A0 26.8 (209 in the domain, 105 pieces); M20 + H3 14.3 (126 pieces); M21 C-proc 4.3 (1 piece); M21 random walk
+  2.2; M21 grid 2.8. M20 family fills the sandstone massifs with mazes; M21 has the right amount and connectivity but
+  the wrong placement (KAIST-tuned centre on the unit edge).
