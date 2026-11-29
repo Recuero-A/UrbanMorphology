@@ -224,8 +224,8 @@ def stage_final(a):
              sum(v for k, v in bh["hybrid"]["km"].items() if k != "vehicular"))), bh["centre"]),
         (f"{a.best2_title}, seed 2", std_layers(b2), subline(b2["m_clean"], b2), b2["centre"]),
     ]
-    fig, axs = plt.subplots(2, 3, figsize=(27, 21))
-    fig.subplots_adjust(left=0.01, right=0.99, top=0.9, bottom=0.1, wspace=0.03, hspace=0.16)
+    fig, axs = plt.subplots(2, 3, figsize=(27, 22))
+    fig.subplots_adjust(left=0.01, right=0.99, top=0.855, bottom=0.1, wspace=0.03, hspace=0.17)
     for ax, (t, layers, sub, c) in zip(axs.ravel(), panels):
         B.panel(ax, t, layers, sub, centre=c)
     leg = [Line2D([], [], color=C_REAL, lw=2, label="real OSM streets (vehicular classes)"),
@@ -237,7 +237,7 @@ def stage_final(a):
            Line2D([], [], color="#ffd21f", lw=1.8, label="KAIST main campus", path_effects=dark),
            Line2D([], [], color="#111", lw=1.2, ls="--", label="2 km KAIST square"),
            Line2D([], [], marker="*", color="#ffd21f", mec="#111", ms=14, lw=0, label="town centre (terrain only)")]
-    fig.legend(handles=leg, loc="upper left", bbox_to_anchor=(0.01, 0.955), ncol=5, frameon=False, fontsize=14)
+    fig.legend(handles=leg, loc="upper left", bbox_to_anchor=(0.01, 0.962), ncol=5, frameon=False, fontsize=14)
     fig.text(0.01, 0.085, "\n".join(textwrap.fill(t, 230) for t in a.notes.split("|")), fontsize=13, va="top",
              linespacing=1.5)
     fig.suptitle("KAIST whole-town (4.1 km): M21 structure prototype — grow from the network, minimum spacing, main roads "
@@ -350,8 +350,11 @@ def stage_glb(a):
     allS = np.concatenate([x for x in (ly["base"],) if len(x)])
     c = np.asarray(r["centre"])
     mid = allS.mean(1)
-    i = int(np.argmin(np.linalg.norm(mid - c, axis=1)))
-    p0 = allS[i][0]
+    ln = np.linalg.norm(allS[:, 1] - allS[:, 0], axis=1)
+    dc = np.linalg.norm(mid - c, axis=1)
+    dc[(ln < 20) | (dc < 150)] = np.inf                 # a local street segment, off the central junction
+    i = int(np.argmin(dc))
+    p0 = mid[i]
     d = allS[i][1] - allS[i][0]
     look = p0 + d / max(float(np.linalg.norm(d)), 1e-6) * 60.0
     z0, zl = float(surf([p0[0]], [p0[1]])[0]), float(surf([look[0]], [look[1]])[0])

@@ -120,6 +120,16 @@ def cfg_of(name: str, extra: dict | None = None) -> dict:
             c["jmin"] = float(tok[1:])
         elif tok.startswith("pr"):
             c["prune_m"] = float(tok[2:])
+        elif tok == "ca":
+            c["centre_art"] = True
+        elif tok.startswith("bt"):
+            c["br_tries"] = int(tok[2:])
+        elif tok.startswith("dt"):
+            c["dead_tries"] = int(tok[2:])
+        elif tok.startswith("bd"):
+            c["branch_d0"] = float(tok[2:])
+        elif tok.startswith("ch"):
+            c["chaikin"] = int(tok[2:])
         elif tok.startswith("bc"):
             c["branch_cls"] = int(tok[2:])
         elif tok.startswith("g"):
@@ -497,6 +507,22 @@ def roadgraph(nodes, edges, cls, levels=None, structs=None):
     return RoadGraph(np.asarray(nodes, float), e, np.asarray(is_border(np.asarray(nodes, float), size=4096.0)), **kw)
 
 
+def art_centre(g, L, r: float = 700.0) -> np.ndarray:
+    """The 32 m grid point (>= 600 m from the domain edge) with the most main-road length within r."""
+    import shapely
+    S = shapely.linestrings(g.nodes[g.edges])
+    tree = shapely.STRtree(S)
+    best, bp = -1.0, None
+    for x in np.arange(600, L - 600, 64.0):
+        for y in np.arange(600, L - 600, 64.0):
+            disc = shapely.Point(x, y).buffer(r, 16)
+            idx = tree.query(disc)
+            v = float(shapely.length(shapely.intersection(S[idx], disc)).sum()) if len(idx) else 0.0
+            if v > best:
+                best, bp = v, np.array([x, y])
+    return bp
+
+
 def arterials_real(real, step: float = 25.0):
     """The real OSM major roads of the record (vehicular classes 0-1 = motorway / trunk / primary / secondary /
     tertiary + links), densified to nodes every <= ``step`` m (levels / structures kept)."""
@@ -564,7 +590,7 @@ class Structure:
     # -- caches
     def _nd(self, s, u, cutoff):
         c = self.__dict__.setdefault("_nd_cache", {})
-        k = (id(s), u, len(s.edges), cutoff)
+        k = (id(s), s.t, u, len(s.edges), s.n, cutoff)       # s.t: no stale entry after id reuse by resampling
         if k not in c:
             if len(c) > 4000:
                 c.clear()
@@ -613,7 +639,7 @@ class Structure:
             br = d["_m21_br"] = b2
         deg = np.fromiter((len(a) for a in s.adj), int, n)
         pos = s.nodes[:n]
-        ok = (((deg == 2) & (tried[:n] < 1)) | ((deg == 1) & (tried[:n] < o["dead_tries"]))) & ~s.border[:n]
+        ok = (((deg == 2) & (tried[:n] < o.get("br_tries", 1))) | ((deg == 1) & (tried[:n] < o["dead_tries"]))) & ~s.border[:n]
         if s.raised_nodes:
             ok[list(x for x in s.raised_nodes if x < n)] = False
         cand = np.flatnonzero(ok)
@@ -634,7 +660,7 @@ class Structure:
                 continue
             if deg[v] == 2:                               # a branch: away from junctions and other branch points
                 idx = s._ix_nodes_in(q[0] - gap, q[1] - gap, q[0] + gap, q[1] + gap)
-                idx = idx[np.hypot(*(s.nodes[idx] - q).T) < gap]
+                idx = idx[(np.hypot(*(s.nodes[idx] - q).T) < gap) & (idx != v)]
                 if len(idx) and ((deg[idx[idx < n]] >= 3).any() or br[idx].any()):
                     tried[v] = 9
                     continue
@@ -1106,6 +1132,8 @@ def run_one(name: str, seed: int, rounds: int = 0, tag: str = "") -> dict:
     centre = town_centre(real)
     if c["art"] == "real":
         anchor = arterials_real(real)
+        if c.get("centre_art"):                           # the level designer's main roads also set the centre
+            centre = art_centre(anchor, float(real["L"]))
     elif c["art"] == "proc":
         art = get_pkl(OUT / "arterials_proc.pkl.gz")
         anchor, centre = art["graph"], np.asarray(art["centre"])
