@@ -1737,3 +1737,328 @@ methodology and statistics, and games technical direction.
     continues on 04b59d1. Output identity across the two versions is verified (04b59d1 entry; operator replay of
     Perugia s1–s2: records, snapshots and sealed logs byte-identical).
   * Projected remaining look: A0 420 runs + hybrid 502 + measure 504 ≈ 245 worker-h ≈ 41 h on 6 workers.
+
+## 2026-11-29
+
+* **D5. Strategic review (29 Nov). All five members reviewed while the dev-H look runs, before any look outcome is read.**
+  * **Read:**
+    * this log in full;
+    * M18 D13–D14 and F27–F28 (`scripts/m18_joint_round.py` `fit_delta`);
+    * M19 F4–F6 and `docs/M20_PLAN.md`;
+    * `scripts/m20_kaist_maps.py` and `scripts/m20_kaist_wholetown.py`;
+    * `configs/m20_pool/tng/cond2/report.md`;
+    * the figures `tngh_vs_old_vs_real`, `tngh_random_windows`, `cond2_density_by_slope`, `tng_devnll_by_slope`, `tngh_learning_curve`, `gate_adversarial_perugia`, `kaist_tng_models` and `kaist_wholetown_preview`.
+  * **Not read and not computed:**
+    * anything under `outputs/m20/devlook/` (D4e ruling 5);
+    * the Perugia scratch km disclosed in D4e. D4e said no ruling uses them, and none here does.
+    * No run was started for this review.
+  * **Facts.**
+    1. **The look.**
+       * About 240 of 504 A0 runs and 190 of 504 hybrid runs are done.
+       * It should finish on 30 Nov in the afternoon KST, well inside W: 282 of 1,131 worker-h.
+       * Only process lines have been watched.
+    2. **KAIST, an exploratory whole-town run.**
+       * KAIST is not a study unit, and the guard passed.
+       * The code path is the look's own: `m20_devlook.a0_job` and `hybrid_job`, with δ = none.
+
+       | | Real | A0 (J, δ = 0), seed 1 |
+       |---|---|---|
+       | 4096 m domain | 173 km vehicular (service excluded) | 535 km (3.1×); 20 of 64 windows started; round cap hit |
+       | 2 km KAIST square (4.19 km²) | 16.1 km vehicular (3.8 km/km²); with ~41 km of service roads, 13.6 km/km² | 160.7 km (38 km/km²): 2.8× real with service roads, 10× vehicular only |
+       | Hybrid, seed 1 (domain) | | +151 vehicular connectors; 445 steep runs typed as stairs or stepped ramps |
+
+       * **Texture.**
+         * Tangled, maze-like streets on the forested ridges of the centre and west.
+         * Orderly, grid-like fabric only on the flat north-west.
+         * 44 windows never started, so most of the flat east and south is empty.
+    3. **Earlier density evidence (none of it from the look).**
+
+       | Source | Mode | Generated against real |
+       |---|---|---|
+       | M18 F27, Petra 0–10 % land, same model and site | tile / whole-town (off) | 10.9 / 41.9 km/km² against 15.6 |
+       | M18 F27, Petra, D12 potentials on | whole-town | 46.4 against 15.6 (3.0×) |
+       | M18 F28, D14 δ cross-fitted | whole-town | Machu Picchu densities matched (9.4 / 6.6 / 3.9 against 12.5 / 7.1 / 3.6). The largest piece fell 0.94 → 0.22 at Machu Picchu and 0.98 → 0.58 at Petra. Petra flat land was still 26.2 / 23.4 against 15.7 / 15.1 |
+       | M20 F8, 391 dev-H windows | tile (cond2 sampler, no J) | all 9 backbones build 55–65 % of real density in every class |
+       | KAIST | whole-town, J, δ = 0 | as above |
+
+    4. **What the record already says about density.**
+       * **D4 declares the primary arm as A0 + H3 + H1 + H2**, with P1a = hybrid − (A0 + H3).
+         * H3 is a whole-town density calibration, "fitted to M1 only".
+         * "Post-hoc pruning or a change inside growth are both allowed."
+         * Its design was due in D4b, after the look.
+       * **D4d choice 1 (δ = 0) and the estimand in D4e ruling 6 govern the look.** D4d ruling 7 calls the look's contrast "a proxy for P1a".
+       * **Tension in the record.** D3 says no method is refitted on dev-H M1 after the freeze. D4 fits H3 to M1 after the dev-H look.
+       * **M18 F28.** J's length weights for the steep classes reached their clip (−3) in a tile-mode fit, a mode that under-builds. D14's δ was the whole-town compensation, and D4d choice 1 removed it.
+    5. **The GHSL city mask** exists for every town but only crops the measurements. Nothing in the generator knows about land use, forest or the settlement's extent.
+  * **Reviews.**
+    * **Statistics (S).**
+      * **The look.**
+        * Leave it untouched. Its two jobs, the variance for N and the run logs for D4b, still stand.
+        * But it pilots H1 + H2 on a fabric that hold-H will not use unless H3 is the identity. N_look is therefore a proxy for a different base.
+        * A sparser base may make H1's effect both larger and more variable. S asks for a second, conservative variance estimate on train-H under the final H3, with N taken as the larger of the two.
+      * **Design H3 now, not after the look.**
+        * Choosing H3 after seeing the look's M1 is the main forking path left before hold-H. Committing H3's design before unsealing removes it.
+        * Fitting on train-H resolves the D3/D4 tension. S strongly supports both.
+      * **The density guard.**
+        * From Petra and KAIST alone (no look data), A0 (J, δ = 0) is plausibly at least 2.5× real density.
+        * On the log scale, with a real between-town SD of about 0.3 (F8), that is |z| of roughly 3–4, outside the ±2 guard.
+        * With H3 = identity, the primary would probably fail on the guard for reasons unrelated to H1/H2. That is no reason to change the guard; it is the reason H3 exists.
+      * **Remedies.**
+        * S prefers post-hoc pruning on statistical grounds. It keeps A0's sample path, so A0 runs once and every H3 variant is a cheap, paired, deterministic transform.
+        * Against δ: F28 shows on two sites that it trades density for fragmentation. Fragmentation feeds H1 and inflates P1a for the wrong reason.
+        * Against choosing among H3 candidates on any train-H outcome beyond M1, which would import forking paths. One H3, chosen a priori, with one scalar fitted on train-H M1.
+      * **Results so far.**
+        * Gate 1 is weak evidence. A KS p of 1.000 on 21 dependent leave-one-out composites means the test has no resolution, and a wide robust-z envelope passes real towns easily.
+        * Gate 2 is the informative test, and it passed only 2 of 4 cases.
+        * F7 and F8 are clean pre-registered applications. F8's flat-density part had little power, since every backbone failed it.
+        * F7b uses one seed per point.
+      * **Novelty.**
+        * The protocol is unusual in procedural modelling: a beacon salt with fallback, spatial blocks, a CONSORT flow, a sealed look, an intersection–union test and a pre-registered metric audit.
+        * It is the strongest asset for a CEUS, EPB-B or GIScience paper. It is not a statistical novelty.
+    * **Urban morphology (U).**
+      * **KAIST.**
+        * It is neither a hill town nor a fair density benchmark: a campus and research park, mostly `service` roads, in a valley between forested hills.
+        * It still shows the failure plainly: the generator fills the forest.
+        * Real hill towns build on only part of their steep land; the rest is forest, terraces or pasture. A generator that sees terrain only can at best spread the class-average density over all steep land. That is the wrong spatial pattern even when M1 matches.
+      * **Mask gating.**
+        * This is the Parish & Müller (2001) setting: developable land is an outside input (zoning, protection).
+        * It is legitimate and necessary for planners and level designers. U wants it in the primary.
+      * **Usage pruning.**
+        * Usage-driven networks have precedent: Weber et al. 2009 and Beneš et al. 2014 (traffic-driven growth), Yerra & Levinson 2005 (disinvestment), and Tero et al. 2010 (flow-reinforced pruning).
+        * But low-betweenness streets are the residential fabric. Pruning by usage keeps the arterial skeleton and removes local streets and dead ends (real towns have 2.2 per km).
+        * It is the right tool for a hierarchy (arterial and local classes) and the wrong tool for density. U places it in M21.
+      * **Realism against drivability (blocks claims, not M20).**
+        * In F8 (window mode), real steep-land streets climb more directly than any generator. On > 30 % land the share of length above 15 % grade is 0.305 for real towns and 0.15–0.21 for the generators.
+        * H2 makes streets gentler still.
+        * Paper 2 must claim drivable networks at realistic density, never "more realistic grades".
+        * D4's over-adaptation note (M2 z < −2) will probably fire. That sign is expected, and it is reported.
+      * **Request.**
+        * A descriptive spatial-pattern diagnostic, declared now.
+        * Per class: density inside GHS-BUILT-S cells with built share ≥ 0.2 (100 m) and outside them, for real towns and every arm.
+        * This judges a terrain-only H3 on its spatial pattern, not only on averages.
+    * **Graphics / procedural (G).**
+      * **Mechanism, from the record alone.** Three causes compound:
+        1. J's steep-class length weights sit at the clip. They were fitted in tile mode and are now uncompensated (δ = 0).
+        2. Whole-town growth has no boundary loss.
+           * In tile mode, streets that leave the window die: 0.55–0.65× real, and at Petra 10.9 against 41.9 km/km² for the same model and site (F27).
+           * In whole-town mode they continue, so growth is self-sustaining (supercritical) and stops only at the round cap.
+        3. The cap spends its rounds densifying windows already started instead of starting new ones: KAIST 20 of 64; Perugia 32 and 35 of 64 in D4e's process fields.
+        * Over-density and truncation are one pathology.
+      * **Proposal: H3 as a local density gate inside growth.**
+        * It is a new commit rule, of the same class as the water and crossing rules.
+        * An extension step (a new node, not a merge, T-junction or crossing) is dropped if the generated length within 128 m of its endpoint, per km² of land in that disc, exceeds κ · ρ_c. Here ρ_c is the real train-H density of the endpoint's slope class.
+        * Closures are never gated, so loops still form. An extension ending within 30 m of a node of another component is never gated, so pieces can still join.
+        * What it achieves:
+          * it stops the maze before it forms;
+          * it frees rounds, so more windows start, which answers U's D4e truncation concern without touching the cap;
+          * it keeps connectivity by construction, because growth only adds;
+          * it consumes no random numbers, and at κ = ∞ it is bit-identical to A0.
+        * Discs rather than window boxes avoid density seams every 512 m.
+      * **Against pruning as H3.**
+        * Pruning cannot start the 44 KAIST windows that never started.
+        * Removing two thirds of a maze leaves its skeleton, so the form stays tortuous.
+      * **Honest limit.**
+        * The gate fixes the amount of street, not its form. Contour-hugging mazes on ridges are a form failure, from J's terrain potentials and the backbone.
+        * G asks that the KAIST texture (M7, junction spacing, face-area p10) be shown before and after H3, descriptively.
+      * **The hybrid at KAIST.**
+        * 445 stair conversions in one domain is a red flag: H2 converts the base's fall-line streets wholesale.
+        * G expects the count to fall with H3. Stairs per km² must be shown per class against the real steps layer (descriptive, D4).
+      * **Novelty.**
+        * H1 and H2 alone are Galin 2010/2011-style post-processing. Typing stairs with a drivability guarantee is a practical contribution, not a TOG one.
+        * Without the perceptual study and the Emilien-style baseline, no graphics venue is realistic.
+    * **ML (M).**
+      * **F7 and F8: the gap between NLL and generation is not new.**
+        * Likelihood does not predict sample quality (Theis, van den Oord & Bethge 2016).
+        * Training on real prefixes hides exposure bias (Bengio et al. 2015; Ranzato et al. 2016).
+        * Decoding that chases likelihood degenerates (Holtzman et al. 2020). With 4 particles, selection by potentials behaves like a short beam search.
+      * **F8 has a confound that must be stated.**
+        * The cond2 sampler's potentials (`TN.json`) and the M14 λ were fitted with the earlier backbones, not with TNg-H. The old backbone was compared under a sampler adapted to it.
+        * F8 stands as a pre-registered result. The paper may say "it did not help under a sampler tuned for the old backbone", never "hill data does not help generation".
+      * **A diagnostic for M21** (exploratory, MPS, while the look runs):
+        * split F7's NLL into the stop decision and the geometry decisions;
+        * reason: TNg-H windows that build 0.1–0.3 km where real towns have 2–4 km suggest part of the gain lies in deciding when to stop.
+      * **On H3.**
+        * M supports the gate over δ and over calibrating the stop logit. Both of those act through STOP, which is adaptation by deletion again (M18 D12, F28).
+        * Against GHSL in the primary: GHS-BUILT-S is derived from the buildings that line the real streets, so a mask leaks the answer into M1 coverage and siting.
+        * As a declared conditional arm it is acceptable.
+        * A built-up input channel in a retrain is the principled version. It belongs to M21, together with refitting the sampler for each backbone.
+      * **Neural pruner: rejected.**
+        * Its only supervision would be OSM.
+        * It adds another learned component to validate.
+        * Nothing could be frozen by 10 Dec.
+      * **Requests.**
+        * Log the share of extension steps the gate drops, and the share of final vehicular length that comes from the learned model (D4's wording rule).
+        * If the gate does most of the work, the "learned fabric" claim is weaker and must say so.
+    * **Games / practice (T).**
+      * **The PI's concern is right.** No designer would ship KAIST seed 1:
+        * the maze is unreadable at street level;
+        * the empty two thirds of the domain is unusable;
+        * 445 stair pieces is a navmesh problem;
+        * 0.45 worker-h for 16 km² is far from iteration inside an editor.
+      * **The product path is conditional.**
+        * A designer paints the buildable area (the GHSL mask stands in for it) and lays or keeps the arterials.
+        * T wants the mask arm, and a KAIST demo with H3 with and without the mask, reviewed at street level in Godot before anything is shown outside.
+      * **For M21:**
+        * arterial-first growth: real or designer arterials as fixed input, learned local fabric;
+        * growth ordered outward from the population centroid.
+      * **The gate also helps speed.** Run time is roughly quadratic in network size, so a network a third the size should cost far less than a third of the time.
+  * **Disagreement and sign-off round.**
+    * **H3 mechanism.**
+      * S preferred post-hoc pruning; G, U and M preferred the gate.
+      * S accepted the gate for two reasons:
+        * G's truncation argument: pruning cannot start unstarted windows, and truncation pulls P1a towards 0 (D4e ruling 6);
+        * the κ = ∞ bit-identity requirement keeps the gate auditable.
+      * S's conditions, adopted: one gate, chosen now; one fitted scalar; a declared fallback.
+    * **A mask in the primary.**
+      * U for; M and S against, because it leaks the real footprint into M1. T for it as a product, neutral for the paper.
+      * Ruling 4 below. U approved, with a dissent recorded on primacy.
+    * **δ.**
+      * S proposed fitting δ on train-H as a comparator, since a reviewer will ask "why not your own M18 control?".
+      * G and M answered that F28 already shows why, and that the compute is better spent on the variance pilot. Ruling 5.
+    * **N.** S's second variance estimate was adopted unanimously.
+    * **T** approved, with a dissent recorded: the mask should be the default in every deliverable aimed at games.
+    * All five approved the rulings below.
+  * **Rulings (chair).**
+    1. **The look continues untouched.**
+       * It is unsealed only when every run is done (D4e ruling 5).
+       * Before unsealing, the analysis script is committed and its hash logged: N, M1, M2, M6, G1, run logs and maps (D4's list).
+       * The look is used for N_look, and for D4b's bug fixes and sweep grids. It is not used for H3 in any way.
+    2. **The primary is D4's and does not change.**
+       * P1a = hybrid − (A0 + H3). P1b and P2 are as in D3 and D4. The density guard is unchanged.
+       * D4d choice 1 and D4e ruling 6 set the look's estimand. On hold-H the estimand is "A0 + H3 under the D4d round cap".
+       * The committee records that its own D4d choice 1 removed the whole-town density control that M18 D14 had supplied.
+       * That choice stands for the look. It is corrected through H3, which D4 always contained.
+       * The look's contrast, H1 + H2 without H3, is D4's existing secondary and is reported on hold-H.
+    3. **H3 is the local density gate, specified as G proposed, and designed now, before any look outcome exists to read.**
+       * **Rule.**
+         * An extension step is dropped if the generated length within r = 128 m of its endpoint, per km² of land in the disc, exceeds κ · ρ_c at the endpoint's slope class.
+         * Merges, T-junctions and crossings are never gated.
+         * An extension ending within 30 m of a node of another component is never gated.
+         * r and 30 m are constants, fitted to nothing.
+       * **ρ_c** is the pooled real vehicular km divided by the pooled land km² of the 26 train-H units, per D3 slope class (FABDEM 32 m; units and network convention as M1).
+       * **κ is the only fitted parameter.**
+         * Grid: {1.0, 1.25, 1.6, 2.0}.
+         * Runs: A0 + H3, seed 1, whole-town, on all 26 train-H units. The look's code is otherwise unchanged.
+         * Selection: the lowest mean over classes of |log(median generated M1 density ÷ median real M1 density)| on train-H (D14's statistic). Ties within 0.02 go to the smaller κ.
+         * H3 is fitted to M1 only. No P2 metric, and neither M6 nor M2, enters any choice.
+       * **Consequences for the record.**
+         * This resolves the D3/D4 tension: no method is refitted on dev-H M1.
+         * Designing H3 before the look, rather than after as D4 said, is a declared deviation, in the conservative direction.
+         * D4b may add logged bug fixes and sweep grids, but may not change H3.
+       * **Acceptance, all or nothing, by 6 Dec 24:00.**
+         * a. κ = ∞ replays bit for bit: the M19 Petra A0, the stored KAIST A0 seed 1, and one stored train-H A0 run from plan item 1.
+         * b. A differential test of the gate decision against a brute-force disc sum agrees on at least 10⁴ random steps from stored states.
+         * c. Every existing test passes.
+         * d. The same seed gives the same graph.
+         * e. At the selected κ, on Petra, Machu Picchu and KAIST (none of them study data), M18's geo_connected (not in the D3 suite) is at most 0.05 below A0 (J, δ = 0).
+         * f. The change is committed and its hash logged.
+       * **Declared fallback.**
+         * If acceptance fails, H3 is the identity. No second H3 design is tried.
+         * The primary is then H1 + H2 − A0 (J, δ = 0), as piloted, with the density guard unchanged and expected to bind.
+    4. **A built-up-conditioned arm (secondary, declared now): A0 + H3 + B.**
+       * Extension steps are also dropped outside GHS-BUILT-S E2020 cells with built share ≥ 0.2 (D1's threshold), dilated by 100 m.
+       * It gets its own κ_B, from the same grid and rule on train-H.
+       * It is labelled "conditional on the observed built-up footprint" everywhere and is never pooled with the primary.
+       * Its hybrid is run too. It runs at R = 8 on hold-H.
+    5. **Not adopted for M20.**
+       * δ: F28 shows density traded for fragmentation, and it acts through STOP.
+       * Calibrating the stop logit: the same mechanism.
+       * Usage-based pruning: moved to M21, with street hierarchy.
+       * The neural pruner: rejected.
+       * Rejecting windows by built-up fraction: covered by ruling 4.
+       * A built-up input channel, arterial-first growth, growth outward from the centroid: M21.
+       * A train-H δ fit runs only if at least 45 worker-h are idle after plan items 1–7. It is descriptive and never selected.
+    6. **N = max(N_look, N_train, 40).**
+       * N_look follows D4e ruling 4.
+       * N_train uses the same formula, on a train-H pilot of hybrid − (A0 + H3) on m6_15 at R = 4:
+         * v̂(24) = σ̂²_b + σ̂²_w / 24, from a one-way ANOVA of the 26 × 4 runs, with σ̂²_b floored at 0;
+         * v⁺ = 25 v̂ / χ²₀.₂₀,₂₅ ≈ 1.32 v̂.
+       * The rule is adopted now, before either pilot is read. It can only raise N.
+    7. **Hold-H runs (D6 to confirm).**
+       * Primary arms run at R = 24 (D4e ruling 3).
+       * Secondary arms run at R = 8: A0 (J, δ = 0) with its hybrid, and ruling 4's arm.
+       * D4's other secondaries are budgeted in D4b:
+         * A5, and the 40 m and 100 m constants: hybrid only, about 0.1 worker-h each;
+         * the FABDEM-input sensitivity: a full A0 set, proposed at R = 4.
+       * If compute binds, the secondaries are cut first, in this order: ruling 4's arm, then the δ = 0 arm down to R = 4. The primary's N and R are never cut below the rule.
+    8. **Logged descriptively, declared now, outside P2 and Holm:**
+       * the share of extension steps the gate drops;
+       * the share of final vehicular length that comes from the learned model;
+       * for every arm, the windows started and the unit land inside started windows;
+       * U's per-class density inside and outside GHS-BUILT-S;
+       * stairs km per km² per class, against the real steps layer.
+    9. **Emilien-style baseline.**
+       * It has not been built.
+       * If it is not frozen by D6, the "learned fabric" claim is dropped from paper 2 (D4's wording rule), and the paper says the baseline was not run.
+    10. **Claims.**
+        * Paper 2 claims drivable, grade-typed networks at realistic density, never "more realistic grades" (U).
+        * F8 is reported with the sampler confound (M).
+        * KAIST, Petra and Machu Picchu stay demonstrations (plan §8).
+  * **Plan (one laptop, 6 worker slots, the MPS GPU; no paid compute).**
+    * Planning values: A0 on 4096 m 0.45 worker-h; A0 with the gate ≤ 0.45 (assumed equal, expected lower); hybrid 0.10; measure 0.01.
+
+    | # | When | Work | Compute | Alongside the look? |
+    |---|---|---|---|---|
+    | 0 | 29 Nov | Commit D5 and the look's unsealing script. Owner: the IRB question to KAIST (plan §6), still open | desk | yes |
+    | 1 | 29–30 Nov | Train-H, real data only: ρ_c per class. Then A0 (J, δ = 0) seed 1 on the 26 train-H units, with growth snapshots that leave the output identical. Gives G's mechanism diagnostic (length per window against round; length added after a window passed ρ_c) and evidence of over-density outside dev-H. Check first that each record is train-H and carries the unit masks and the 4096 m domain | 12 worker-h | yes, at most 2 niced processes, as cond2 ran |
+    | 2 | 29 Nov – 2 Dec | Implement the gate in a separate worktree, never the look's commit; acceptance a–d | ~2 worker-h of replays | yes |
+    | 3 | 29 Nov – 1 Dec | MPS: split F7's NLL into stop and geometry decisions, for TNg-32 and TNg-H (M21, exploratory) | ~2 MPS-h | yes (GPU idle) |
+    | 4 | ~30 Nov | Unseal the look: N_look and logs → D4b (bug fixes, sweep grids for the externals) | ~1 worker-h | after |
+    | 5 | 1–3 Dec | Fit κ on train-H: 4 × 26 runs; select; acceptance e–f | ≤ 47 worker-h (8 h) | after |
+    | 6 | 3–4 Dec | Train-H variance pilot: 26 units × R = 4 × (A0 + H3, hybrid, measure) → N_train | ≤ 58 worker-h (10 h) | after |
+    | 7 | 4–5 Dec | κ_B for ruling 4, on train-H | ≤ 47 worker-h (8 h) | after |
+    | 8 | 5–6 Dec | KAIST demo, A0 + H3 and A0 + H3 + B, each with its hybrid, seed 1. G's texture panel. Godot street-level review before it is shown to anyone | ~2 worker-h | after |
+    | 9 | 1–10 Dec, in parallel | Emilien-style baseline (G, T) | tests only | yes |
+    | 10 | by 10 Dec | D6: hashes, N, the hold-H walk, the budget | desk | |
+
+    * Items 1–3 need no look outcome and start today.
+    * Items 5–7 total at most 152 worker-h, about 26 h on 6 workers.
+    * **Hold-H budget at N = 40.**
+
+      | Arm | R | Runs | worker-h |
+      |---|---|---|---|
+      | A0 + H3 (primary base) | 24 | 960 | ≤ 432 |
+      | Hybrid on it (H1, H1 + H2) | 24 | 960 | 96 |
+      | A5b on A0 + H3 (P1b) | 24 | 960 | ~20 |
+      | A0 (J, δ = 0) + hybrid | 8 | 320 | 176 |
+      | A0 + H3 + B + hybrid | 8 | 320 | 176 |
+      | Measure, all arms | | ~3,500 | ~35 |
+      | **Total** | | | **≤ 935 worker-h ≈ 6.5 days on 6 workers** |
+
+    * The externals at matched density come on top (D4b).
+    * At N = 60 the primary rows grow by about 270 worker-h. The 11–24 Dec window holds about 2,000 worker-h.
+  * **What a top-venue reviewer will attack (the committee's own list).**
+    1. **The base generator is visibly wrong at town scale.**
+       * Mazes on the ridges, 3–10× real density, two thirds of the domain never started.
+       * A post-pass on that is "polishing a maze". H3 must fix the overall picture before any figure goes into a paper.
+    2. **No perceptual study and no Emilien-style baseline yet.**
+    3. **The metric suite is only partly validated.**
+       * It failed 2 of the 4 pre-registered adversaries, one of them through our own sign error.
+       * Composites dilute flaws confined to one metric, and braids go undetected.
+    4. **Realism against drivability.** Generators are already gentler than real towns on steep land (F8), and H2 makes them gentler.
+    5. **Small samples and selection.**
+       * 21 dev-H and 26 train-H towns.
+       * R3 is mostly Chinese city cores (selection on mapping quality).
+       * FABDEM is non-commercial.
+    6. **A history of moving endpoints** (M19 F5). Only an untouched hold-H answers it.
+    7. **A truncated estimand** because of the round cap. It is reported per run.
+    8. **An unclear learned contribution** if the gate and the post-pass do most of the work.
+  * **Novelty, honestly assessed.**
+
+    | Finding or method | New? | Best home |
+    |---|---|---|
+    | Hill-town corpus, rule-based split, real street curves per slope class | A useful resource; the methods are known | GIScience / CEUS / EPB-B (paper 1) |
+    | Pre-registered adversarial audit of a street-realism suite | Unusual in the field; the result is mixed (2 of 4), reported as an audit | Paper 1 |
+    | F1: the access gain comes from adding connectors, not from terrain awareness | A solid result from a negative control | Paper 1 |
+    | Adaptation by deletion; target-preserving proposals cannot add probability mass | Instances of known SMC facts; a useful caution | Paper 1 discussion |
+    | NLL gain without a generation gain (F7, F8) | A known phenomenon, confounded here by the sampler | Supplement, unless M21 isolates the mechanism |
+    | Density set by the sampler's boundary regime (tile 0.55–0.65×; whole-town 2.7–3.0× at Petra, 3.1× domain-wide at KAIST) | Possibly new for learned road generators; anecdotal until item 1 | Paper 1, if item 1 confirms it |
+    | H1/H2 with stair typing and a drivability guarantee | Incremental over Galin 2010/2011 and Emilien 2012; practical for games | CoG or Pacific Graphics, with the perceptual study |
+    | Local density gate (H3) | Close to Parish & Müller's density control; engineering | Method section |
+    | Output-identical speed-ups (10× sampler; 28–57× hybrid) | Engineering; good reproducibility practice | Supplement |
+
+  * **Status.**
+    * D5 is committed before the look is unsealed.
+    * Rulings 3, 4, 6 and 7 are declared now and carried into D6 unchanged: H3's design, the conditional arm, the N rule and the hold-H arm list.
+    * PI confirmation: the record was relayed to the PI on 29 Nov. Work under rulings 3–7 starts on the PI's go; any change
+      the PI asks for is logged as D5b before the look is unsealed.
