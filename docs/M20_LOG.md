@@ -2203,3 +2203,13 @@ methodology and statistics, and games technical direction.
   M20 A0 26.8 (209 in the domain, 105 pieces); M20 + H3 14.3 (126 pieces); M21 C-proc 4.3 (1 piece); M21 random walk
   2.2; M21 grid 2.8. M20 family fills the sandstone massifs with mazes; M21 has the right amount and connectivity but
   the wrong placement (KAIST-tuned centre on the unit edge).
+* **X6. Exploratory: every generator on Orcasitas, Madrid (30 Nov).** PI-approved in their own messages; guard = X5
+  rule set (no listed settlement overlaps the domain; > 60 km from M12 test tiles and M15 held-out metros), with
+  dev-H / hold-H list settlements 20–60 km away reported and nothing read from them (the site lies in a dev-H 1°
+  block). Branch m21-structure (`scripts/m21_orcasitas.py`, guard 35fb0e5). Unit OSM relation 9235908 (1.33 km², 0 %
+  of land > 15 % slope): flat and planned, out of distribution for the hill-town models. Figures
+  `outputs/m21/figures/orcasitas_all_models_{generated_only,vs_real}.png`. Seed 1, km in the unit / pieces / median
+  block: real 25.9 / 43 / 0.26 ha; M20 A0 85.1 / 1 / 0.01 (cap hit, 1 of 64 windows, 37 min); M20 + H3 33.4 / 83 /
+  0.02; M21 C-proc 25.7 / 1 / 0.55; M21 random walk 23.1 / 1 / 0.63; M21 grid 22.5 / 1 / 0.64. M21 matches the amount
+  and is connected; the neural local fabric draws winding village streets where the real district is a planned
+  grid, and the grid proposer looks closest to real. Blocks are ~2× real (KAIST-tuned spacing).
