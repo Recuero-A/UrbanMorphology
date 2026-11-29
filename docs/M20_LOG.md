@@ -2068,3 +2068,28 @@ methodology and statistics, and games technical direction.
   * Operator note. The look's block lines record HEAD at launch. From block 10's hybrid stage on, HEAD moves from 6683582
     to fe9ae92 / 812a3c6; `git diff --stat 6683582..812a3c6` lists only `docs/M20_LOG.md` and the new
     `scripts/m20_kaist_wholetown.py`, which no look stage imports. All D5 code work is done in a separate worktree.
+* **F9. H3 implemented; acceptance a–d pass (29 Nov).** Branch `m20-h3`, commit 723cef1 (worktree; not merged into
+  milestone-19 while the look runs, because the look re-imports `scripts/m20_devlook.py` at every block).
+  * Files: `src/urbanmorph/graphs/density_gate.py` (new), `scripts/m20_devlook.py` (+41/−6; gate off by default),
+    `scripts/m20_h3.py` (new driver), `tests/test_density_gate.py` (7 synthetic tests, placeholder ρ).
+  * Mechanism: a gated extension candidate gets log-weight −inf (as the water rule); the sampler then picks another
+    candidate or STOP. Extension = resolved kind `new_node` / `struct_new`. D includes the candidate edge (≤ 128 m).
+    Land = FABDEM 32 m non-water pixels with finite slope inside the domain (M1's convention without the unit polygon).
+    Component exemption by incremental union-find. No random numbers drawn.
+  * Acceptance (operator re-checked the result files):
+    * a(i) KAIST A0 s1, κ = ∞ (shadow): every compared key identical; graph sha256 09149ef4…a5bc both. Excluded:
+      seconds, run_s, setup_s, cpu_s, maxrss_mb.
+    * a(ii) M19 Petra A0 + A5 s3, κ = ∞: graphs, A5, stats, mech, src_edges identical (job rebuilt in-process).
+    * a(iii) train-H replay: pending the plan-item-1 runs.
+    * b differential: 10,002 / 10,002 decisions agree with the brute-force disc sum (6,700 gated, 113 exempt).
+    * c test suite: 467 passed before, 474 after.
+    * d determinism: two gated KAIST runs give graph sha256 23db61d4…0687 both.
+  * Exploratory KAIST demo, placeholder ρ (15/13/10/7/4 km/km²), κ = 1.25, seed 1 — not a result: 247 km in the domain
+    (535 ungated), 69.7 km in the 2 km square (160.7; real vehicular 16.1), 49 of 64 windows started (20), 11,404 rounds,
+    cap not hit, 458 s (2,180 s); 17.8 % of extension candidates gated. Texture: the ridge mazes are gone, but the
+    remaining fabric is many small wiggly fragments (figure `outputs/m20/figures/kaist_densitycap_preview.png`).
+  * For the committee (D4b): (1) "dropped" = candidate infeasible, not forced STOP; (2) land is domain-wide while ρ_c is
+    per unit; (3) H1/H2 are not gated (sampler_proxy) — confirm; (4) Petra / Machu Picchu have no FABDEM 32 m record,
+    so test e uses GLO-30 averaged to 32 m; (5) with the gate the run ends on its own and 15 of 64 windows ended with no
+    street, so "windows started" no longer measures truncation; (6) the gate does much of the work (18 %), relevant to
+    ruling 8.
