@@ -2179,3 +2179,18 @@ methodology and statistics, and games technical direction.
   comparison); (vi) terrain → density map — done (Zhou et al. 2024, CAVW; cite, do not claim). Recommended framing:
   evaluation-led paper (benchmark + grade finding) for CEUS / EPB-B, M21 as the strongest baseline; Fang 2022 to be
   re-run if IJGIS. A Scopus / WoS search is still needed before submission.
+* **X3. Exploratory ablation: does the neural model contribute inside M21 C-proc? (30 Nov).** Branch m21-structure
+  db4be40 (`scripts/m21_ablation.py`). Same main roads, rules, gate, SMC and seeds 1–3; only the local step proposer
+  changes: neural (TNg_s0), random walk fitted to the neural arm's step statistics on KAIST (rw), the same fitted per
+  steep town (rwlocal), and a straight right-angle grid. Sites KAIST, UC_1376, UC_5077. Table
+  `data/processed/m21/ablation/ablation.md`; figure `outputs/m21/figures/ablation_neural_vs_random.png`.
+  * All arms are far from real in the same ways: KAIST overbuilt 2.5–2.9× in the unit; steep towns underbuilt
+    (UC_1376 19–38 km vs 106; UC_5077 13–23 vs 31); 1–8 % of length on > 15 % grade vs 19–20 % real; one piece.
+  * Neural vs rw (KAIST-fit): KAIST a tie (4/3 of 15 metrics with non-overlapping seed ranges); steep towns favour
+    neural on blocks, dead ends and tortuosity (6/2, 5/2) — the model adapts its local statistics on steep land
+    (straighter, longer steps, fewer branches). Against rwlocal fitted per town the gap closes (UC_5077 0/0;
+    UC_1376 7/1, mostly scale metrics). The grid matches or beats neural on density and grade metrics.
+  * Reading: under these rules the network contributes terrain-adaptive local statistics that a 6-parameter random
+    walk fitted per town can largely reproduce; density, connectivity and steep-land avoidance come from the rules,
+    the gate and the main roads. With 3 seeds the separation test is weak. No "learned fabric" claim is supported for
+    M21 as configured (consistent with D4's wording rule and D5 ruling 8).
