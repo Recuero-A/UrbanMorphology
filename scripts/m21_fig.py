@@ -87,7 +87,7 @@ def gsegs(gj, sel=None):
     return N[E] if len(E) else np.zeros((0, 2, 2))
 
 
-def on_any(S, ref, tol=0.6):
+def on_any(S, ref, tol=2.5):
     import shapely
     if not len(S) or not len(ref):
         return np.zeros(len(S), bool)

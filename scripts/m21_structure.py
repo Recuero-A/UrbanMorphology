@@ -70,7 +70,7 @@ GRID_M = 450.0         # C-proc: collector lattice spacing on flat land
 FACE_CUT = 600.0        # B: shortest-path search radius for the face rule (a longer cycle is a large face)
 
 BASE = {"gate": True, "kappa": 1.25, "falloff": False, "fall_r0": 500.0, "fall_r1": 1900.0, "fall_min": 0.45,
-        "grow": False, "branch_gap": 60.0, "dead_tries": 2, "branch_cls": 9, "prune_m": 0.0, "room": 0.85, "branch_d0": 900.0, "max_rounds": 60000,
+        "grow": False, "branch_gap": 60.0, "dead_tries": 2, "branch_cls": 9, "prune_m": 0.0, "jmin": 0.0, "room": 0.85, "branch_d0": 900.0, "max_rounds": 60000,
         "spacing": 0.0, "snap": True, "face_min": 0.0,
         "temp": 0.5, "turn_lam": 0.0, "dp_m": 0.0,
         "clean": False, "min_frag": 200.0, "connect_max": 400.0,
@@ -108,8 +108,20 @@ def cfg_of(name: str, extra: dict | None = None) -> dict:
             c["spacing"] = float(tok[2:])
         elif tok.startswith("fa"):
             c["face_min"] = float(tok[2:])
+        elif tok == "tc":
+            c["turn_mode"] = "cont"
+        elif tok.startswith("tl"):
+            c["turn_lam"] = float(tok[2:])
+        elif tok.startswith("dp"):
+            c["dp_m"] = float(tok[2:])
         elif tok.startswith("t"):
             c["temp"] = float(tok[1:])
+        elif tok.startswith("j"):
+            c["jmin"] = float(tok[1:])
+        elif tok.startswith("pr"):
+            c["prune_m"] = float(tok[2:])
+        elif tok.startswith("bc"):
+            c["branch_cls"] = int(tok[2:])
         elif tok.startswith("g"):
             c["branch_gap"] = float(tok[1:])
         elif tok.startswith("r"):
@@ -647,6 +659,11 @@ class Structure:
         if not c or not self.rules_on or reason:
             return o, st, lw, reason
         k = o["kind"]
+        if c["jmin"] > 0 and len(s.adj[u]) >= 2 and k != "dropped":     # u would become a junction
+            from urbanmorph.graphs.junction_reuse import nearest_junction
+            if nearest_junction(s, s.nodes[u], c["jmin"], exclude=(u,)) is not None:
+                self.mech["m21_jmin"] += 1
+                return o, st, NEG_INF, "jmin"
         if k in EXT and c["spacing"] > 0:
             hit = self._near_far(s, u, o["q"], c["spacing"])
             if hit is not None:
@@ -666,7 +683,10 @@ class Structure:
             na, nb = math.hypot(*a), math.hypot(*b)
             if na > 0 and nb > 0:
                 t = math.degrees(math.acos(max(-1.0, min(1.0, float(a @ b) / (na * nb)))))
-                if t < 60:
+                if c.get("turn_mode", "lt60") == "cont":
+                    if len(s.adj[u]) == 1:                # a continuation (u is the street's open end): any turn
+                        lw = lw - c["turn_lam"] * min((t / 30.0) ** 2, c.get("turn_cap", 4.0))
+                elif t < 60:
                     lw = lw - c["turn_lam"] * (t / 30.0) ** 2
         return o, st, lw, reason
 
@@ -766,7 +786,7 @@ def build_sampler(c: dict, seed: int, real, centre, anchor):
     model, names, norm, _ = load_backbone(DL.BB, "cpu")
     over = DL.a0_params(DELTA)
     cfg = net_preset(m.preset, **{**m.overrides, **over})
-    cfg = replace(cfg, temperature=float(c["temp"]))
+    cfg = replace(cfg, temperature=float(c["temp"]), junction_min_m=float(c["jmin"]))
     site = TownSite(SID, P)
     big = site.domain()
 
@@ -853,7 +873,7 @@ def prune_spurs(g, min_m, iters=2):
     return g, tot
 
 
-def simplify_chains(g, tol, fixed=None):
+def simplify_chains(g, tol, fixed=None, zf=None, gmax=0.12):
     """Douglas-Peucker ``tol`` m on every degree-2 chain (junctions, dead ends and ``fixed`` nodes kept); the class of
     a chain is its first edge's."""
     import m20_hybrid as hy
@@ -892,7 +912,19 @@ def simplify_chains(g, tol, fixed=None):
                 continue
             P = g.nodes[ch]
             if tol > 0 and len(P) > 2:
-                D = hy.douglas_peucker(P, lambda A, B: True, tol)
+                if zf is None:
+                    ok_ = lambda A, B: True
+                else:
+                    zz = zf(P[:, 0], P[:, 1])
+                    gr0 = float(np.max(np.abs(np.diff(zz)) / np.maximum(np.hypot(*np.diff(P, axis=0).T), 1e-6)))
+                    lim = max(gmax, gr0)
+
+                    def ok_(A, B, lim=lim):           # a chord may not be steeper than the chain's own steepest edge
+                        t = np.linspace(0, 1, max(2, int(np.hypot(*(B - A)) // 10) + 2))
+                        Q = A + t[:, None] * (B - A)
+                        z_ = zf(Q[:, 0], Q[:, 1])
+                        return float(np.max(np.abs(np.diff(z_)) / max(np.hypot(*(B - A)) / (len(t) - 1), 1e-6))) <= lim + 1e-9
+                D = hy.douglas_peucker(P, ok_, tol)
                 keep_idx = [int(np.argmin(np.hypot(*(P - d).T))) for d in D]
                 keep_idx = sorted(set(keep_idx) | {0, len(P) - 1})
                 ch = [ch[j] for j in keep_idx]
@@ -1104,7 +1136,15 @@ def run_one(name: str, seed: int, rounds: int = 0, tag: str = "") -> dict:
         g, npr = prune_spurs(g, c["prune_m"])
         rec["pruned_spurs"] = npr
     if c["dp_m"] > 0:
-        g = simplify_chains(g, c["dp_m"])
+        from m20_towns import terrain_of as _tof
+        Tz = _tof(real["terrain32"])
+        fixed = None
+        if anchor is not None:                            # the given main roads keep their geometry
+            from scipy.spatial import cKDTree
+            d_, _ = cKDTree(anchor.nodes).query(g.nodes, distance_upper_bound=0.01)
+            fixed = np.flatnonzero(np.isfinite(d_)).tolist()
+        g = simplify_chains(g, c["dp_m"], fixed=fixed,
+                            zf=lambda x, y: np.asarray(Tz.sample(np.asarray(x), np.asarray(y)), float))
     rec["post"] = graph_to_json(g)
     sm.rules_on = False                                   # post-processing steps use the sampler's own rules only
     sm.h3 = None
