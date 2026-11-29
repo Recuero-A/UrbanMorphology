@@ -2062,3 +2062,9 @@ methodology and statistics, and games technical direction.
     * Rulings 3, 4, 6 and 7 are declared now and carried into D6 unchanged: H3's design, the conditional arm, the N rule and the hold-H arm list.
     * PI confirmation: the record was relayed to the PI on 29 Nov. Work under rulings 3–7 starts on the PI's go; any change
       the PI asks for is logged as D5b before the look is unsealed.
+    * PI response (29 Nov): the PI endorses a maximum on local density within a fixed distance (ruling 3) and proposes a
+      spatially varying maximum, so that some parts of a town are denser than others, as future work. Noted for M21
+      (with the built-up input channel). Plan items 1–2 start today; the look is not touched.
+  * Operator note. The look's block lines record HEAD at launch. From block 10's hybrid stage on, HEAD moves from 6683582
+    to fe9ae92 / 812a3c6; `git diff --stat 6683582..812a3c6` lists only `docs/M20_LOG.md` and the new
+    `scripts/m20_kaist_wholetown.py`, which no look stage imports. All D5 code work is done in a separate worktree.
