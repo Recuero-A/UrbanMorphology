@@ -2093,3 +2093,23 @@ methodology and statistics, and games technical direction.
     so test e uses GLO-30 averaged to 32 m; (5) with the gate the run ends on its own and 15 of 64 windows ended with no
     street, so "windows started" no longer measures truncation; (6) the gate does much of the work (18 %), relevant to
     ruling 8.
+* **F10. Plan item 1: ρ_c and ungated A0 on train-H (29 Nov).** Script `scripts/m20_trainh_a0.py` (f400da6). Guard:
+  all 26 ids are train-H and in no dev / hold / study / anchor / train_flat list (membership checks only).
+  * ρ_c (real data only; `hilltown.unit_metrics(real unit_native, hill_field(real), access=False)`, pooled over 26
+    units), km/km² by class 0–5 / 5–10 / 10–20 / 20–30 / > 30 %: **15.26 / 14.31 / 12.12 / 9.91 / 5.45**
+    (`outputs/m20/trainh/rho_c.json`). Between-town spread is wide (0–5 %: 4.7 to 32.0).
+  * 4 of the 26 train-H towns are 8192 m domains (DUC_18180, DUC_8690, DUC_16043, DUC_26559; D4d keeps towns whole).
+    D5's budgets assumed 4096 m. Ungated A0 extrapolates to ~19 h each; they were not run. A0 ran on the other 22
+    (5.9 worker-h, no failures; snapshot recorder verified bit-identical on DUC_18136).
+  * Ungated A0 on train-H, descriptive: 3.8× real km in the domain, 2.8× in the unit; per class (unit) 2.9 / 3.1 / 2.9
+    / 1.9 / 1.1×. 11 of 22 runs hit the round cap and all end at 446–548 km whatever the town. Empty windows are
+    mostly declined by the start head's STOP (19 of 22 towns), not unreached; cap truncation left windows unreached
+    in 3 towns (DUC_13157: one start grew over the whole domain). About 60 % of final length was added in windows
+    after they had passed their land-weighted ρ_c (G's mechanism confirmed descriptively). Figure
+    `outputs/m20/trainh/a0_density_vs_real.png`.
+* **D5b. Operator ruling: the 4 train-H towns on 8192 m domains are excluded from plan items 5–7 (29 Nov, 22:20 KST).**
+  Reason: compute only (κ-fit workers spent > 1 h on DUC_18180 with the run cost still rising, and with the other
+  jobs they drove the machine into heavy swap). The κ grid had finished on exactly the other 22 towns. Declared before
+  any κ-fit statistic was read by the operator; the selection rule of ruling 3 is otherwise unchanged and is applied to
+  the 22 towns. As with RC_175819 in the look, the exclusion and its reason are reported. ρ_c keeps all 26 (real data).
+  For the committee to confirm at D4b.
