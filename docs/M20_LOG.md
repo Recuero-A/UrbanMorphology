@@ -2217,3 +2217,20 @@ methodology and statistics, and games technical direction.
   `scripts/m20_devlook.py` stages `report` (N formula per D4e ruling 4, with block sensitivity; open metrics M1, M2,
   M6, G1 and the run logs) and `maps`, as committed in 1ead940, file sha256 f3568b62ba506ec87ef563b924ad2fa685724ef402e57435228e9951b6f8240c. No outcome field has been read; 480 of 504
   A0 runs are generated at this time.
+* **F13. The dev-H look is complete and unsealed (30 Nov, 22:50 KST).** 21 dev-H towns × 24 seeds = 504 A0 runs, each
+  hybrid-ed (H1, H1+H2) and measured; no errors. Unsealed with `scripts/m20_devlook.py report` and `maps` at the
+  logged analysis commit (1ead940, file sha256 f3568b62…, D5 ruling 1). Sealed P2 bundle untouched (sha256 7d431fa07b66ea9d…).
+  * **N for hold-H (D4e ruling 4, m6_15@unit, H1+H2 − A0 paired, δ = 0.008):** σ²_w 0.000356; settlements n 21,
+    σ²_b 0.000180, v⁺ 0.000268 → N 44.0; blocks n 18 → N 42.5. **N used: 44** (≥ 40).
+  * Direction (open metric, descriptive): the per-town mean paired m6_15 difference H1+H2 − A0 is positive in 21 of 21
+    towns (median +0.025, range +0.008 to +0.055): grade-limited access improves in every town.
+  * Drivability per unit (G1 claim, D4 wording rule): 11 of 504 runs are drivable inside the unit; H2 leaves steep runs
+    (kept or failed for room) in nearly every unit. The "drivable network" claim therefore does not hold for the
+    J (δ = 0) base and must not be made from this look.
+  * A0 on dev-H: median 212 s per run, 8,720 of 24,000 rounds (0/24 cap hits in the summary town), 54 of 64 windows
+    started; generated vs real per class shows the over-density on flat/moderate land seen on train-H and the
+    too-gentle grades on steep land (e.g. share of length > 15 % on > 30 % land 0.18–0.20 vs 0.48 real in the pooled
+    summary town), consistent with F8 and X2–X3.
+  * Projection for hold-H at 4096 m: 0.33 CPU-h per run.
+  * Next: committee D4b (bug fixes, sweep grids, H3 already designed in D5/F9–F11, the drivability gap) and D6
+    (freeze; hold-H walk with N = 44).
