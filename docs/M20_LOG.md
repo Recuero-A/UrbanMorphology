@@ -2213,3 +2213,7 @@ methodology and statistics, and games technical direction.
   0.02; M21 C-proc 25.7 / 1 / 0.55; M21 random walk 23.1 / 1 / 0.63; M21 grid 22.5 / 1 / 0.64. M21 matches the amount
   and is connected; the neural local fabric draws winding village streets where the real district is a planned
   grid, and the grid proposer looks closest to real. Blocks are ~2× real (KAIST-tuned spacing).
+* **D5 ruling 1 — analysis script fixed before unsealing (30 Nov, 18:50 KST).** The look will be unsealed only with
+  `scripts/m20_devlook.py` stages `report` (N formula per D4e ruling 4, with block sensitivity; open metrics M1, M2,
+  M6, G1 and the run logs) and `maps`, as committed in 1ead940, file sha256 f3568b62ba506ec87ef563b924ad2fa685724ef402e57435228e9951b6f8240c. No outcome field has been read; 480 of 504
+  A0 runs are generated at this time.
