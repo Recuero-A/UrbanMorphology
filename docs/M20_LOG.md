@@ -2227,10 +2227,14 @@ methodology and statistics, and games technical direction.
   * Drivability per unit (G1 claim, D4 wording rule): 11 of 504 runs are drivable inside the unit; H2 leaves steep runs
     (kept or failed for room) in nearly every unit. The "drivable network" claim therefore does not hold for the
     J (δ = 0) base and must not be made from this look.
-  * A0 on dev-H: median 212 s per run, 8,720 of 24,000 rounds (0/24 cap hits in the summary town), 54 of 64 windows
-    started; generated vs real per class shows the over-density on flat/moderate land seen on train-H and the
-    too-gentle grades on steep land (e.g. share of length > 15 % on > 30 % land 0.18–0.20 vs 0.48 real in the pooled
-    summary town), consistent with F8 and X2–X3.
+  * A0 on dev-H: median 212 s per run, 8,720 of 24,000 rounds, 54 of 64 windows started. Over-density on flat and
+    moderate land is confirmed (median over towns, km/km² by class 0–5 / 5–10 / 10–20: real 11.5 / 13.2 / 12.2, A0
+    41.9 / 41.9 / 32.5), and steep land is under-built (> 30 %: real 7.8, A0 5.8).
+  * Grades (correction, 30 Nov 23:xx): the median over the 21 towns of the share of length > 15 % does NOT show A0 as
+    too gentle on dev-H: 20–30 % land real 0.26, A0 0.31, H1+H2 0.28; > 30 % land real 0.30, A0 0.39, H1+H2 0.27. A
+    first reading of a single town's table (0.18–0.20 vs 0.48) was wrongly generalised and was relayed to the PI; it is
+    withdrawn here. The "too gentle" finding (F8, X2–X3) holds for window mode and for M21, not for J (δ = 0) in
+    whole-town mode on dev-H. Figure outputs/m20/figures/pilot_results.png.
   * Projection for hold-H at 4096 m: 0.33 CPU-h per run.
   * Next: committee D4b (bug fixes, sweep grids, H3 already designed in D5/F9–F11, the drivability gap) and D6
     (freeze; hold-H walk with N = 44).
