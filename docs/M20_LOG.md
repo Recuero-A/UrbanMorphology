@@ -2213,6 +2213,80 @@ methodology and statistics, and games technical direction.
   0.02; M21 C-proc 25.7 / 1 / 0.55; M21 random walk 23.1 / 1 / 0.63; M21 grid 22.5 / 1 / 0.64. M21 matches the amount
   and is connected; the neural local fabric draws winding village streets where the real district is a planned
   grid, and the grid proposer looks closest to real. Blocks are ~2× real (KAIST-tuned spacing).
+* **X7. Exploratory: do real hill-town main roads follow C-proc's least-cost path? (1 Dec).** PI question: "is the
+  real main road also the cheapest one, as C-proc assumes?" Not part of M20's frozen design; no claim. Script
+  `scripts/m21_x7_lcp_vs_real.py`; outputs `outputs/m21/x7_lcp_vs_real/` (`summary.json`, `routes.csv`,
+  `classes.csv`; figures `x7_examples.png`, `x7_overlap_hist.png`).
+  * **Data.** The 26 train-H towns only (each checked against the train list, refused if in dev / hold / study). No
+    other split, no M12 test tile, no M15 held-out metro read. OSM = each town's cached pinned clip export
+    (`towns/<id>/_highways.geojsonseq`, every highway way with its tags); no download. Ways clipped to the unit (a
+    city's core).
+  * **Method (written down before the run).**
+    * Main roads = trunk / primary / secondary / tertiary and their `_link` (motorway excluded, reported apart).
+    * Routes = chains of the main-road-only graph between nodes of degree ≠ 2 (junctions ≥ 3, dead ends, cuts at the
+      unit edge); routes ≥ 300 m kept, loops dropped.
+    * Router = C-proc's own, imported unchanged from m21-structure c9af074 (`m21_structure.py`, sha256
+      b7d61571…): FABDEM 32 m cubic to an 8 m grid (`grid8`); 8 neighbours; edge cost len × (1 + (g/0.08)²) × 6 on
+      water; edges with g > cap removed; scipy Dijkstra.
+    * Each route's two real endpoints are snapped to 8 m cells. Arms: cap 8 / **12 (C-proc)** / 15 % and no cap
+      (slope penalty kept); baseline = straight segment. C-proc's centre / exit choice, reuse discount and ring are
+      not tested: this is an upper bound that only asks "given the right endpoints, is the routing right?".
+    * Overlap = share of real length within 25 / 50 m of the path, and the reverse. LCP-correct = both ≥ 0.8 at 50 m.
+      Also reported: the length ratio, and max / p90 grade on the same 8 m DEM (real: 8 m arc-length resamples; LCP:
+      its own grid edges).
+    * A pair the cap cannot connect is "unreachable": excluded from the means, and counted as not correct.
+    * Route slope = mean 32 m terrain slope within 150 m of the endpoint segment. Town slope = walk wmedian_slope.
+    * One change after a one-town test: LCP grades were first taken on 10 m chord resamples, which read capped paths
+      at 0.2+ (chords cut grid corners). They are now taken on grid edges. Overlaps unchanged.
+  * **Scale.** 485 km of main road in the 26 units; 524 routes ≥ 300 m = 368 km (76 %).
+  * **Result, all routes** (length-weighted over reachable routes; "correct" over all 524):
+
+    | Path | reachable | real within 25 m | within 50 m | path within 50 m of real | LCP-correct | length / real | max grade (median) |
+    |---|---|---|---|---|---|---|---|
+    | LCP 12 % (C-proc) | 463 / 524 | 52 % | **72 %** | 71 % | **50 %** | 1.08 | 0.111 |
+    | LCP no cap | 524 | 53 % | 74 % | 75 % | 63 % | 1.06 | 0.120 |
+    | LCP 15 % | 497 | 53 % | 73 % | 74 % | 59 % | 1.07 | 0.117 |
+    | LCP 8 % | 332 | 49 % | 69 % | 65 % | 30 % | 1.13 | 0.079 |
+    | straight line | 524 | 39 % | 58 % | 64 % | 45 % | 0.93 | 0.208 |
+
+    * Real routes: median max grade 0.168, median p90 0.115 (same DEM). 73 % of routes exceed 12 % somewhere and
+      47 % on more than a tenth of their length.
+    * Counting the 61 unreachable routes as 0 overlap, the 12 % router puts **61 %** of the real route length within
+      50 m.
+    * Per route, the 12 % LCP beats the straight line by > 5 points at 50 m on 43 % of reachable routes, ties on 35 %
+      and is worse on 23 %. Removing the cap helps on 13 % and hurts on 4 %.
+    * Without bridge / tunnel routes (478): 74 % within 50 m, correct 53 %. Bridges are not the explanation.
+  * **By route slope** (12 % LCP within 50 m / straight / correct, with no cap):
+    * < 8 %: 23 routes, 95 % / 80 % / 96 %.
+    * 8–15 %: 172 routes, 73 % / 62 % / 56 %.
+    * 15–25 %: 259 routes, 72 % / 60 % / 49 %; 23 unreachable.
+    * ≥ 25 %: 70 routes, 62 % but only 32 reachable (28 % with unreachable = 0) / 42 % / 26 %. No cap: 69 % / 63 %.
+  * **By town slope:** < 15 % (13 towns) 76 % / correct 57 %; 15–18 % (6) 76 % / 57 %; ≥ 18 % (7) 62 % / 33 %,
+    with 42 of 155 routes unreachable. UC_5101 (Yemen) and DUC_1449: no route reachable at 12 %. Town medians: 76 %
+    vs straight 60 %.
+  * **By road class (12 % LCP):** primary 84 % / correct 59 %; secondary 77 % / 50 %; tertiary 67 % / 47 %; trunk
+    65 % / 45 % (trunks are often engineered: cuttings, viaducts).
+  * **OSM class shares in the units** (all highway ways, 2,473 km):
+    * By class: residential 45 %, main 20 %, footway 15 %, service 11 %, unclassified 3 %, steps 1.6 %, track
+      1.3 %, path 1.0 %, other < 1 % each.
+    * Of vehicular length (foot classes excluded): main 24 %, residential 55 %, service 13 %.
+    * Length share above 12 % grade: main 13 %, residential 27 %, service 22 %, track 28 %, footway 21 %, path 43 %,
+      steps 73 %.
+    * Median / p90 grade: main 0.044 / 0.134; residential 0.067 / 0.187; steps 0.19 / 0.34.
+  * **Reading.**
+    * Given the right endpoints, C-proc's router reproduces about three quarters of real main-road length within
+      50 m and half within 25 m. Half the routes are "correct" at 80 %.
+    * Much of that comes from the endpoints themselves: the straight line already gets 58 % / 45 %.
+    * The 12 % cap is not what makes it fit. Every capped arm matches no better than the uncapped least-cost path,
+      and fails worst exactly where hills matter: real main roads exceed 12 % on the DEM in most routes, and on
+      ≥ 25 % terrain the cap blocks over half the pairs.
+    * Fit is good on gentle land and primaries, and weakest on steep towns and tertiaries.
+    * About a quarter of real main-road length (more on steep land) is not on the least-cost path. That part is
+      left for a learned or data-fitted router: cost weights fitted on train-H, a softer or class-dependent cap, or
+      learned routing between the same endpoints.
+    * Caveats: the endpoints are given, so this is an upper bound for C-proc, whose own centre and exits are
+      untested here. The DEM is 32 m: grades are smoothed and cuttings and bridges are invisible. The 25 / 50 m
+      tolerances are generous next to a 6–10 m road.
 * **D5 ruling 1 — analysis script fixed before unsealing (30 Nov, 18:50 KST).** The look will be unsealed only with
   `scripts/m20_devlook.py` stages `report` (N formula per D4e ruling 4, with block sensitivity; open metrics M1, M2,
   M6, G1 and the run logs) and `maps`, as committed in 1ead940, file sha256 f3568b62ba506ec87ef563b924ad2fa685724ef402e57435228e9951b6f8240c. No outcome field has been read; 480 of 504
