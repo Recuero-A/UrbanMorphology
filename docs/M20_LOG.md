@@ -2238,3 +2238,300 @@ methodology and statistics, and games technical direction.
   * Projection for hold-H at 4096 m: 0.33 CPU-h per run.
   * Next: committee D4b (bug fixes, sweep grids, H3 already designed in D5/F9–F11, the drivability gap) and D6
     (freeze; hold-H walk with N = 44).
+
+## 2026-12-01
+
+* **F14. H3 acceptance e: FAIL at Petra and KAIST (1 Dec; run for D4b).** Protocol fixed in the driver's docstring before any
+  run: `scripts/m20_h3_accept_e.py` on branch `m20-h3` (commit 5927878); outputs
+  `data/processed/m20/h3/accept_e/` (`report.json`; per-run logs).
+  * **Design (as D5 ruling 3 states it, with the F9 note 4 field).**
+    * Arms: A0 (J, δ = 0) ungated, and A0 + H3 at the selected κ = 1.25 with the train-H ρ_c.
+    * Seeds 1–3 at every site; comparison on seed means (as M18 D13's site margins).
+    * Petra and Machu Picchu: the M18/M19 2048 m site domain, `m19_arms.job`'s site branch with
+      `m20_devlook.a0_params("none")`; gate field = GLO-30 averaged to 32 m (F9 note 4). KAIST: the M20 whole-town
+      record through `m20_devlook.a0_job`, field FABDEM 32 m; seeds 1–2 are the stored F9/F12 runs, seed 3 run here.
+    * geo_connected exactly as `m18_joint_round` whole_report: GLO-30 bare proxy, land = the city mask, 60 points
+      per 0.262 km² of land, crop by `site_benchmark.crop`, open graph. KAIST's city mask is its 2048 m square.
+    * Pass: at every site, mean(gated) ≥ mean(ungated) − 0.05. All or nothing.
+  * **Result** (geo_connected, seeds 1 / 2 / 3, then mean; largest-piece share and km/km² in the limits descriptive):
+
+    | Site | A0 (J, δ = 0) | A0 + H3 (κ 1.25) | Difference | e |
+    |---|---|---|---|---|
+    | Petra | 0.412 / 0.544 / 0.457 → **0.471** | 0.156 / 0.309 / 0.085 → **0.183** | **−0.288** | **FAIL** |
+    | Machu Picchu | 0.333 / 0.031 / 0.183 → 0.182 | 0.306 / 0.132 / 0.220 → 0.219 | +0.037 | pass |
+    | KAIST | 0.422 / 0.202 / 0.667 → **0.430** | 0.202 / 0.175 / 0.233 → **0.203** | **−0.227** | **FAIL** |
+
+    * Petra, descriptive: largest-piece share 0.686 → 0.408; km/km² in the limits 17.2 → 8.2 (real vehicular about
+      3.1); gated share of extension candidates 5.7–8.6 %.
+    * Machu Picchu, descriptive: largest piece 0.218 → 0.288; km/km² 5.8 → 3.7.
+    * KAIST (2048 m square), descriptive: largest piece 0.791 → 0.383; km/km² 36.2 → 15.2 (real vehicular 3.8,
+      13.6 with service roads).
+  * **Acceptance e fails, at two of three sites.** Petra misses the margin by 0.24 (no gated seed reaches the lowest
+    ungated seed); KAIST misses it by 0.18. Machu Picchu passes; its ungated A0 is already fragmented (largest piece
+    0.22). Acceptance is all or nothing.
+  * The gate halves Petra's density but breaks its network into pieces. This matches F11's train-H logs
+    (components 54 → 115, largest piece 0.41 → 0.20) and F12's "many small fragments", and contradicts D5's
+    expectation that the gate "keeps connectivity by construction".
+  * A partial report on Petra and Machu Picchu was computed before KAIST seed 3 finished
+    (`report_sites_only_partial.json`); the final report recomputes all three with the same code.
+
+* **D4b. The amendment committee between the dev-H look (F13) and the D6 freeze (1 Dec). Seven roles sat, as the PI
+  asked: methodologist (Me), statistician (S), urban morphologist (U), terrain and transport engineer (E), ML
+  reviewer (M), game-tech reviewer (T) and devil's advocate (DA).**
+  * **What D4b may change** (D4 "Development looks", D5 rulings 1 and 3):
+    * logged bug fixes and the externals' sweep grids;
+    * the items D5 assigned to it: the hold-H budget of the extra arms (D5 ruling 7) and confirming D5b;
+    * not H3 (fixed by D5 / F9–F11), not D4's constants, the D3 suite, the primary or the density guard.
+    * Narrowing a claim before hold-H opens is allowed: it changes no test.
+  * **Read:**
+    * this log in full, `docs/M20_PLAN.md`;
+    * `outputs/m20/devlook/J_delta-none/report_open.json` (the open part of the look; every F13 number below was
+      recomputed from it), the per-run open H2 logs of the 504 hybrid records, `scripts/m20_devlook.py`
+      (`pilot_n`, `projection`, the report printout) and `scripts/m20_hybrid.py` (H2's "failed for room");
+    * on `m20-h3`: `density_gate.py`, `m20_h3.py`, `m20_h3_fit.py`, `outputs/m20/h3/kappa_fit.*`, the F9 and F12
+      KAIST sidecars; F14.
+  * **Not read:** the sealed P2 bundle of the look (sha256 7d431fa0… unchanged), hold-H, study-H, the M12 test split
+    and the M15 held-out metros. The hold-H and study-H **lists** are read only as id membership by the train-H
+    guard, as in F10.
+  * **Disclosure (Me).** The rulings were drafted after F13 and after F14 was seen (Petra and Machu Picchu first, then KAIST).
+    F14's protocol was fixed in the driver before its runs; ruling 4 applies D5 ruling 3's declared fallback and
+    chooses nothing.
+  * **Facts, recomputed from the files.**
+    1. **F13 verified.**
+
+       | F13 statement | Recomputed | Verdict |
+       |---|---|---|
+       | 504/504 runs, N = 44 | 21 towns × 24 runs; N 43.99 → 44 (blocks 42.5) | holds (but see 6) |
+       | H1+H2 improves m6_15 in 21/21 towns, median +0.025 | 21/21; median +0.0247, range +0.0076 to +0.0546 | holds |
+       | 11/504 runs drivable in the unit | 11/504: DUC_17083 5, DUC_20900 3, DUC_21321, DUC_58086, DUC_741 1 each | holds |
+       | Over-density, flat and moderate land: real 11.5 / 13.2 / 12.2, A0 41.9 / 41.9 / 32.5 | real 11.5 / 13.1 / 12.2; A0 41.9 / 41.9 / 32.5 | holds (13.1, not 13.2) |
+       | Steep land under-built: > 30 % real 7.8, A0 5.8 | 7.8 / 5.7; 20–30 %: real 12.7, A0 15.3 (over) | holds for > 30 % only |
+       | 0.33 CPU-h per run at 4096 m | reproduced, but it is a geometric mean (fact 7) | misleading |
+       | Correction: on dev-H, J whole-town is not too gentle | share > 15 % (median over towns): 20–30 % real 0.257, A0 0.310, H1+H2 0.280; > 30 % real 0.304, A0 0.391, H1+H2 0.274 | holds |
+       | "A0 on dev-H: median 212 s per run, 8,720 of 24,000 rounds, 54 of 64 windows" | these are UC_8822's own values (the last town printed) | wrong (fact 8) |
+
+    2. **Grade-limited access, medians over towns:** m6_15 A0 0.192, H1 0.223, H1+H2 0.219, real 0.278; G1
+       A0 0.111, H1 0.129, H1+H2 0.135, real 0.139.
+    3. **Why runs are kept (the drivability gap).** Over the 504 runs, in the units: 18,654 runs kept. Of them,
+       17,515 "failed for room" (17,456 because both router passes broke detour ≤ 4; 59 with no route), 1,105
+       smoothing failures and 34 commit failures. Forced stairs (> 30 %) cut off 1,886 km of vehicular pieces in
+       the units (3.7 km per run). The code does what D4, D4a and D4c say: this is the declared rule binding, not a
+       bug.
+    4. **The density guard on dev-H, approximately** (robust z of the median H1+H2 density over towns against the
+       dev-H real towns, in-sample, not the frozen scorer): 0–5 % +2.6, 5–10 % +2.5, 10–20 % +2.8, 20–30 % +0.5,
+       > 30 % −0.7. The guard (|median z| ≤ 2 in every class) would fail on three classes.
+    5. **F11's train-H per-class ratios under H3** (1.85 / 1.77 / 1.16 / 0.49 / 0.22), carried to dev-H's real
+       medians, would give z of about +1.2 / +1.2 / +0.4 / −2.2 / −2.5: the guard would have failed on the steep
+       classes instead. Now moot (fact 9), recorded because D5 expected H3 to make the guard pass.
+    6. **`pilot_n` counts the run noise twice.** It computes v = var(settlement means) + σ²_w / 24, but each
+       settlement mean is already an average over 24 runs. D4e ruling 4 defines v̂ as the variance of the settlement
+       means. By that text: v⁺ 0.000248, N 40.6 → 41 (blocks 39.0). The code's 44 is the conservative value.
+    7. **`projection` uses the geometric mean of the per-run CPU time** (`exp(mean log)`), which understates totals
+       for a skewed cost (capped runs about 2,000 s, uncapped about 150 s). The arithmetic mean per run at 4096 m is
+       **0.54 CPU-h** (A0 0.38, hybrid 0.15, measure 0.005), not 0.33.
+    8. **A0 process summary, corrected:** medians over the 21 towns of the per-town medians: 1,899 s per run,
+       24,000 rounds (the cap), 44 of 64 windows started. The round cap was hit in 327 of 504 runs, in 15 towns
+       (all 24 runs in 11). D4e ruling 6's capped-A0 estimand is the typical case on dev-H.
+    9. **F14: H3 fails acceptance e at Petra (−0.288) and KAIST (−0.227); Machu Picchu passes (+0.037).**
+  * **Reviews.**
+    * **Methodologist (Me).**
+      * The record already decides H3: D5 ruling 3 says "If acceptance fails, H3 is the identity. No second H3
+        design is tried. The primary is then H1 + H2 − A0 (J, δ = 0), as piloted, with the density guard unchanged
+        and expected to bind." D4b applies that sentence and nothing else.
+      * Everything else on the agenda is either an erratum, a declaration made before the data it governs exist
+        (the external grids, the hold-H budget), or a narrowing of claims. None of it touches the frozen design.
+      * F13 contains two wrong statements (facts 1, 8). They are corrected here, not edited there.
+    * **Statistician (S).**
+      * Fact 6 is a real discrepancy between code and text. Correcting it now would lower N after unsealing; the
+        rules only ever let N rise (D4e ruling 3, D5 ruling 6). N_look stays 44; the literal value 41 is reported.
+      * Under the fallback the train-H pilot still matters. Its contrast becomes the look's own contrast
+        (H1 + H2 − A0), but on different towns: it guards against dev-H having happened to be low-variance. It costs
+        about 40 CPU-h and can only raise N. Run it now, seed 1 from F10, with the ANOVA of D5 ruling 6 and n = 22
+        (D5b).
+      * Fact 4 means P1a will very probably fail its density guard on hold-H, so the intersection–union test is
+        predicted to fail. That is the consequence D5 declared ("expected to bind"). It must be written down now,
+        before hold-H, and reported then whatever happens.
+      * Budget totals must use arithmetic means (fact 7).
+    * **Urban morphologist (U).**
+      * The real dev-H towns themselves have G1 0.139: real hill towns are not fully drivable either. "Every unit
+        drivable" was never a realistic target; stairs and steep lanes are the morphology.
+      * F14 confirms what F11 and F12 showed: a local density ceiling cut the amount of street but left a scatter
+        of disconnected fragments. One scalar cannot fix flat and steep land together (F11 operator note).
+      * Supports dropping "drivable" and "at realistic density" from paper 2 before hold-H.
+    * **Terrain and transport engineer (E).**
+      * Geometry of the gap: a route climbing land of slope s at a grade of at most g needs at least s/g times the
+        straight run, before turns. At s = 30 % and g = 15 %, that is already 2, and switchback turns, the 12 m
+        radius and the ×10 band near existing streets add to it. In a fabric 3–4× as dense as real (fact 1), the
+        ×10 band leaves little free land, so routes go long and break detour ≤ 4. The gap is mostly downstream of
+        over-density (a mechanism, not tested).
+      * The 3.7 km per run of vehicular pieces cut off by forced stairs also counts against G1 and is logged as D4
+        required.
+      * Changing the detour bound, the band or the 15 % cap now would be tuning on the look. Rejected.
+    * **ML reviewer (M).**
+      * With H3 gone, nothing in the primary is fitted on train-H or dev-H M1. "Learned fabric" stays under D4's
+        wording rule and D5 ruling 9 (the Emilien-style baseline).
+      * The externals must get the same treatment as the hybrid: no H3 (D4), matched by a declared density sweep,
+        no parameter fitted to a P2 metric (D3).
+      * The B arm is A0 + H3 + B with its own κ_B, i.e. the same gate plus a mask. With the gate failed, fitting
+        κ_B would be a second gate design. Drop it.
+    * **Game-tech reviewer (T).**
+      * 11/504 drivable, about 37 kept runs per run in the unit and 3.7 km cut off by forced stairs: no designer
+        would ship this as a drivable town. The claim must go.
+      * The mask (designer-painted buildable area) and arterial-first growth remain the product path, in M21.
+      * Any KAIST demo is reviewed at street level in Godot before it is shown to anyone.
+    * **Devil's advocate (DA).**
+      1. "Hold-H is now predicted to fail P1a's guard. Why spend about 1,400 CPU-h confirming a known failure?"
+         Answer (S, Me): one pre-registered look, reported whatever it shows (plan §5). Skipping it after dev-H
+         would be selective reporting. P1a's superiority part, P1b, P2, G1 and the matched externals are still
+         informative, and paper 1's benchmark needs them on fresh geography. Recorded as the committee's
+         prediction.
+      2. "Petra's gate field is GLO-30, a surface model, so buildings steepen its slope classes and tighten the
+         gate; e is unfair." Answer (S, U): the field was declared in F9 note 4 before e ran; KAIST, on the
+         FABDEM field, fails too, and the train-H fragmentation (F11, FABDEM) points the same way. A second e with another field would be a forking
+         path. Not adopted; recorded as a limitation of e.
+      3. "An M6 gain on a fabric 3–4× too dense may only mean that more streets give connectors more to join."
+         Answer: P1b (against terrain-blind A5b at matched added length) exists for this. It is unpiloted (D4d), as
+         stated.
+      4. "If H2 cannot make towns drivable, change it." Answer (all): post-look tuning of frozen constants. H2 stays
+         as frozen; the claim narrows instead.
+      5. "The 8192 m towns excluded in D5b will appear in hold-H, where nothing may be cut." Taken up in ruling 8.
+  * **Sign-off round.** All seven approved the rulings below. DA records a dissent on ruling 4's consequence only:
+    hold-H should be budgeted as paper 1's benchmark first and paper 2's confirmation second. The chair notes that
+    the arms are the same either way; the order of reporting is for the papers.
+  * **Rulings (chair).**
+    1. **Bug fixes and errata. No generator, hybrid or metric code changes in D4b.**
+       * **B1 (`pilot_n`, fact 6).** Logged. N_look stays **44**, the conservative value. The value under D4e's text
+         (41; blocks 39) is reported beside it. The hashed analysis script (1ead940) is not edited.
+       * **B2 (`projection`, fact 7).** Logged. Every budget from now on uses arithmetic means: **0.54 CPU-h per
+         A0 (J, δ = 0) run with its hybrid and measure, at 4096 m.** The script is not edited; D6's budget table is
+         computed from the arithmetic means of the stored records.
+       * **B3 (F13's A0 process line, fact 8).** Corrected here: 1,899 s, 24,000 rounds, 44 of 64 windows; the cap
+         binds in 327 of 504 runs. F13's text stays as written.
+       * **B4 (wording).** The F13 correction's commit message (e714415) says "pooled over towns"; the statistic in
+         F13 and in fact 1 is the median over towns. Minor F13 roundings: real 5–10 % 13.1 (not 13.2), A0 > 30 %
+         5.7 (not 5.8).
+    2. **Sweep grids for the external baselines, declared before any external is scored on dev-H.**
+       * **Matching variable:** a settlement's unit-wide vehicular density (km per km² of unit land, all classes;
+         D3 M1 on the unit crop), the hybrid's (H1 + H2) median over its runs. Per-class densities at the matched
+         point are reported, never matched.
+       * **Grid of target unit densities:** T ∈ {6, 9, 13.5, 20, 30, 45} km/km² (ratio 1.5). Reason: real dev-H
+         unit densities run 5.4–21.5 (median 11.5); A0 (J, δ = 0) runs 4.9–40.8 (median 24.0), and the hybrid sits
+         near A0.
+       * **Per external** (no H3 on any of them, D4):
+
+         | External | Density knob | Grid | Everything else |
+         |---|---|---|---|
+         | citygen P&M | stop when unit density reaches T (its M18 stop rule) | T as above | M18 settings (`m18_external.CG`); segment budget × max(1, unit km² / 1.47), so it never binds before T |
+         | leastcostpath | anchors K | K ∈ {4, 6, 9, 13, 19, 28} | M18 settings (`m18_external.LCP`); routing inside the unit |
+         | Emilien-style | target unit density T | T as above | frozen in its own design entry before D6 (D5 ruling 9) |
+         | N0 (terrain-blind) | stop when unit density reaches T | T as above | run only if its whole-town mode passes a determinism test by D6; otherwise not run, and that is stated |
+
+       * leastcostpath has no direct density knob. If its dev-H achieved densities do not span 6–45, the K grid may
+         be extended once by ×1.5 steps at either end. That decision uses achieved M1 density only, before any
+         other metric of it is read, and is logged.
+       * **Interpolation:** each metric linear in log density between the two grid points that bracket the
+         settlement's matching density (each point = the median over its runs). A settlement outside an external's
+         achieved range is "unmatched": no extrapolation; the unmatched share is reported per external.
+       * **Tuning budget:** at most 20 dev-H configurations per method (plan §5): the grid points plus any logged
+         extension. No non-density parameter of any external is tuned. The hybrid's own fitted count is 0 (H3 is
+         the identity).
+       * **Seeds:** dev-H seeds 1–3 per grid point (Pareto fronts, descriptive); hold-H R = 4 per grid point.
+       * **Learned contribution (D4):** H1 + H2 is applied to each external at the two grid points that bracket
+         each hold-H settlement, chosen by the matching variable only, at R = 4.
+       * **Mode:** whole-town (the settlement unit) only. Plan §5's tile mode is dropped for the externals, a
+         declared deviation (compute; the unit has been the settlement since D3).
+    3. **The drivability gap: H2 is not changed; the claim is narrowed.**
+       * Fact 3: the kept runs are the declared detour rule binding, not a bug. Changing H2 now would be tuning on
+         the look.
+       * **Paper 2 does not claim "drivable networks".** D5 ruling 10's "drivable, grade-typed networks at realistic
+         density" is replaced by: "grade typing that raises grade-limited access (M6) on the base generator's
+         fabric". "At realistic density" is dropped too (ruling 4).
+       * G1 stays a Holm key secondary as pre-registered. The per-unit "drivable" count is reported descriptively
+         for every arm, with an exact (Clopper–Pearson) interval, and never called a property of the method. Pilot
+         value: 11/504 (2.2 %).
+       * Also reported: kept runs by reason, and the vehicular km cut off by forced stairs.
+    4. **H3: acceptance fails (F14); the declared fallback applies.**
+       * **H3 is the identity.** No second H3 design, no other κ, no other field, no re-run of e.
+       * `m20-h3` is **not merged** into milestone-19: the hold-H generator stays the look's code. The branch is kept
+         and pushed as the record (the gate off by default; acceptance a–d in F9 and F11, e in F14). Acceptance f is
+         moot.
+       * **The primary is H1 + H2 − A0 (J, δ = 0)**, as piloted. P1a = hybrid − A0; P1b = hybrid − (A0 + A5b) at
+         matched added length; P2 as in D4. The density guard is unchanged.
+       * **Declared prediction, before hold-H:** the density guard will probably fail on the 0–5, 5–10 and
+         10–20 % classes (fact 4), so the intersection–union claim is expected to fail. Reported whatever happens.
+       * The estimand is "A0 (J, δ = 0) under the D4d round cap" (D4e ruling 6).
+       * The gate enters the graveyard table with F11, F12 and F14: it lowers density and fragments the network.
+       * The secondaries "A0 (J, δ = 0) with its hybrid" and "H1 + H2 without H3" are now the primary; they are
+         not run twice.
+    5. **Train-H variance pilot: run now, on the fallback contrast.** Authorised by D5 ruling 6 (plan item 6),
+       amended only in its base:
+       * the 22 train-H towns on 4096 m domains (D5b confirmed, ruling 9); seeds 1–4 (R = 4); seed 1 is the F10 run;
+       * the look's generator from milestone-19, unchanged: A0 (J, δ = 0), then H1 / H1 + H2, then measure;
+       * contrast m6_15@unit, H1 + H2 − A0, paired;
+       * N_train by the ANOVA of D5 ruling 6 with n = 22: v⁺ = 21 v̂ / χ²₀.₂₀,₂₁ = 1.360 v̂; block means as the
+         sensitivity (run noise moved from R = 4 to R = 24 in the same way); the larger is used;
+       * **N = max(44, N_train, 40)**;
+       * driver `scripts/m20_trainh_pilot.py` (protocol in its docstring), committed before launch; only process
+         lines are watched; `report` runs once, after every run is done.
+    6. **κ_B and the built-up arm (D5 ruling 4): dropped.** The arm is A0 + H3 + B with its own κ_B, the same gate
+       plus a mask. The gate failed acceptance, and refitting it under a mask would be a second H3 design. The arm
+       was first in D5 ruling 7's cut order anyway. The mask moves to M21, with T's product path and the PI's
+       spatially varying maximum (D5).
+    7. **The KAIST mask demo (plan item 8): not run in M20.** It was A0 + H3 and A0 + H3 + B. It moves to M21 as
+       exploratory work; any version shown to anyone is first reviewed at street level in Godot (T).
+    8. **Hold-H budget for the arms that remain** (CPU-h at 4096 m; arithmetic means from the look; N = 44 until
+       the pilot reports).
+
+       | Arm | R | Runs | CPU-h per run | CPU-h |
+       |---|---|---|---|---|
+       | Primary: A0 (J, δ = 0) + H1 / H1 + H2 + measure | 24 | 1,056 | 0.54 | 570 |
+       | A5b on A0 (P1b) + measure | 24 | 1,056 | ≈ 0.03 | ≈ 30 |
+       | A5 (secondary, post-pass) | 8 | 352 | ≈ 0.02 | ≈ 7 |
+       | Short-ramp constant at 40 m and 100 m (H2 only) | 8 | 704 | ≈ 0.10 | ≈ 70 |
+       | FABDEM-input sensitivity (A0 + hybrid + measure) | 4 | 176 | 0.54 | 95 |
+       | Externals: 4 × 6 grid points, + measure | 4 | 4,224 | ≤ 0.1 (citygen ≈ 0; N0 ≤ 0.2) | ≤ 450 |
+       | Hybrid on externals, 2 bracketing points | 4 | 1,408 | ≈ 0.15 | ≈ 210 |
+       | **Total** | | | | **≈ 1,430 CPU-h ≈ 10 days on 6 workers** |
+
+       * The 11–24 Dec window holds about 2,000 worker-h. Each settlement above N = 44 adds about 13 CPU-h to the
+         primary.
+       * **Cut order if compute binds:** (1) hybrid on externals R 4 → 2; (2) externals R 4 → 2; (3) FABDEM
+         sensitivity R 4 → 2; (4) 40 m / 100 m constants R 8 → 4; (5) A5 R 8 → 4. The primary's N and R and P1b's
+         A5b are never cut.
+       * **8192 m settlements (DA's point 5; referred to D6, outside D4b's remit).** An ungated A0 run on an 8192 m
+         domain is about 19 h (F10's extrapolation), so one such town at R = 24 is about 460 CPU-h. Four of 26
+         train-H towns needed 8192 m; none of the 21 dev-H reference units did. D4b recommends that D6, before the
+         hold-H walk and without reading any hold-H data, apply D4d's core rule (4096 m domain on the
+         population-weighted centroid; unit = polygon ∩ the 3,496 m square) to every hold-H settlement whose own
+         domain would exceed 4096 m, labelled "town core". The settlement list itself is never cut.
+    9. **Operator notes.**
+       * **F9 (1)** "dropped" = the candidate is infeasible, as the water rule: confirmed as the implementation of D5
+         ruling 3. **(2)** domain-wide land against unit ρ_c: confirmed. **(3)** H1/H2 not gated: confirmed (D4's
+         H1/H2 are frozen). **(4)** GLO-30 32 m field at Petra / Machu Picchu: used in F14 as declared, and
+         recorded as a limitation of e (DA 2). **(5)** "windows started" no longer measures truncation under the
+         gate, and **(6)** the gate does much of the work: both moot under ruling 4. "Windows started", cap hits
+         and the share of unit land in started windows stay logged for A0 (D4e ruling 6).
+       * **F11 operator note** (one κ cannot fix flat and steep land): confirmed as a finding; the gate is not
+         redesigned (ruling 4).
+       * **D5b** (the four 8192 m train-H towns excluded from plan items 5–7, compute only, declared before any
+         statistic was read): confirmed. It applies to the pilot (ruling 5); ρ_c keeps all 26.
+       * **F13** errata: ruling 1 (B3, B4).
+    10. **Claims, updated before hold-H.**
+        * Paper 2: "grade typing that raises grade-limited access on the learned generator's fabric", with P1a's
+          density guard predicted to fail and reported as such. Never "drivable" and never "at realistic density".
+        * Paper 1 keeps the benchmark, the audit, F1, F8 (with M's sampler confound) and the density findings: the
+          whole-town A0 over-builds flat and moderate land about 3.6× (dev-H medians), and a local density ceiling
+          cuts length but fragments the network (F11, F14).
+        * KAIST, Petra and Machu Picchu stay demonstrations (plan §8).
+  * **What remains before D6 (by 10 Dec).**
+    1. The train-H pilot finishes; `report` gives N_train and N (ruling 5).
+    2. The externals: citygen and leastcostpath on the 4096 m town records (code adapted from the 2048 m sites, with
+       a determinism test); the dev-H sweeps of ruling 2; N0's whole-town mode or its "not run" statement; the
+       Emilien-style baseline frozen or declared not run (D5 ruling 9).
+    3. The P2 margin from the real leave-one-out null (D3), and the dev-H P2 bundle unsealed only after the hybrid
+       (H1 + H2 on A0) is frozen at D6.
+    4. D6 itself: code, checkpoint, J config and metric hashes; N; the hold-H walk rule, including the 8192 m
+       question (ruling 8); the budget with arithmetic means; the FABDEM-input sensitivity set-up.
+    5. Owner: the IRB question to KAIST (plan §6), still open.
+  * **Status.** D4b is the one amendment D4 allows. After it, only D6 remains before hold-H. Nothing of D6 or hold-H
+    has been started.
