@@ -2535,3 +2535,9 @@ methodology and statistics, and games technical direction.
     5. Owner: the IRB question to KAIST (plan §6), still open.
   * **Status.** D4b is the one amendment D4 allows. After it, only D6 remains before hold-H. Nothing of D6 or hold-H
     has been started.
+* **D4b ruling 5 launched (1 Dec, 13:43 KST).** `scripts/m20_trainh_pilot.py run --workers 6` from milestone-19
+  5ed1943 (nice 10; master PID 91032). 88 jobs (22 towns × seeds 1–4, seed-major; seed 1's A0 is F10's). Log
+  `data/processed/m20/trainh/pilot/run.log`, per-job rows `data/processed/m20/trainh/pilot/runs.jsonl`. Planning
+  estimate (arithmetic means: F10's ungated train-H A0 1,353 s; the look's hybrid 551 s, measure 20 s): about
+  39 CPU-h, so about 7 h on 6 workers; expected finish around 21:00 KST. Only process lines are watched;
+  `report` runs once after the last job.
