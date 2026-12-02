@@ -1,0 +1,164 @@
+{
+ "what": "Q7 feasibility: a one-number image statistic (ink share) on the 22 survey-1 pairs",
+ "pairs": 22,
+ "pair_rule_correct": 22,
+ "single_image_loo_correct": 34,
+ "single_image_n": 44,
+ "ink_ratio_gen_over_real_median": 2.7597620601948414,
+ "rows": [
+  {
+   "pair": "p01",
+   "town": "DUC_18136",
+   "generator": "base",
+   "ink_real": 0.05313571377306998,
+   "ink_gen": 0.11746249650359945
+  },
+  {
+   "pair": "p02",
+   "town": "UC_1478",
+   "generator": "connectors_stairs",
+   "ink_real": 0.07897949748795059,
+   "ink_gen": 0.16305225192087625
+  },
+  {
+   "pair": "p03",
+   "town": "UC_3370",
+   "generator": "base",
+   "ink_real": 0.08463275660978672,
+   "ink_gen": 0.11368540686294537
+  },
+  {
+   "pair": "p04",
+   "town": "DUC_20819",
+   "generator": "connectors_stairs",
+   "ink_real": 0.03548518518518518,
+   "ink_gen": 0.09972098765432098
+  },
+  {
+   "pair": "p05",
+   "town": "DUC_21243",
+   "generator": "base",
+   "ink_real": 0.09445598503821338,
+   "ink_gen": 0.17315852030173798
+  },
+  {
+   "pair": "p06",
+   "town": "UC_1390",
+   "generator": "connectors_stairs",
+   "ink_real": 0.07949775550382124,
+   "ink_gen": 0.13339466421343146
+  },
+  {
+   "pair": "p07",
+   "town": "UC_831",
+   "generator": "base",
+   "ink_real": 0.0408671751953306,
+   "ink_gen": 0.05927163934264228
+  },
+  {
+   "pair": "p08",
+   "town": "UC_1371",
+   "generator": "connectors_stairs",
+   "ink_real": 0.05969506172839506,
+   "ink_gen": 0.15590038493922206
+  },
+  {
+   "pair": "p09",
+   "town": "UC_1376",
+   "generator": "base",
+   "ink_real": 0.04393143591581497,
+   "ink_gen": 0.06064964996508919
+  },
+  {
+   "pair": "p10",
+   "town": "DUC_7796",
+   "generator": "connectors_stairs",
+   "ink_real": 0.05296913580246913,
+   "ink_gen": 0.1722456790123457
+  },
+  {
+   "pair": "p11",
+   "town": "DUC_7831",
+   "generator": "base",
+   "ink_real": 0.05433706289216546,
+   "ink_gen": 0.14721591849131896
+  },
+  {
+   "pair": "p12",
+   "town": "DUC_8064",
+   "generator": "connectors_stairs",
+   "ink_real": 0.04092988228322397,
+   "ink_gen": 0.17672723501655568
+  },
+  {
+   "pair": "p13",
+   "town": "DUC_1449",
+   "generator": "base",
+   "ink_real": 0.0242320987654321,
+   "ink_gen": 0.1776148148148148
+  },
+  {
+   "pair": "p14",
+   "town": "UC_8956",
+   "generator": "connectors_stairs",
+   "ink_real": 0.030547118367452674,
+   "ink_gen": 0.09638241384458596
+  },
+  {
+   "pair": "p15",
+   "town": "UC_9013",
+   "generator": "base",
+   "ink_real": 0.018554692513437616,
+   "ink_gen": 0.04911581268603745
+  },
+  {
+   "pair": "p16",
+   "town": "UC_5101",
+   "generator": "connectors_stairs",
+   "ink_real": 0.03000493827160494,
+   "ink_gen": 0.06281851851851852
+  },
+  {
+   "pair": "p17",
+   "town": "UC_5077",
+   "generator": "base",
+   "ink_real": 0.01690246913580247,
+   "ink_gen": 0.07663827160493827
+  },
+  {
+   "pair": "p18",
+   "town": "UC_4623",
+   "generator": "connectors_stairs",
+   "ink_real": 0.039020987654320986,
+   "ink_gen": 0.15868518518518518
+  },
+  {
+   "pair": "p19",
+   "town": "UC_4729",
+   "generator": "base",
+   "ink_real": 0.03049753086419753,
+   "ink_gen": 0.10633333333333334
+  },
+  {
+   "pair": "p20",
+   "town": "DUC_13157",
+   "generator": "connectors_stairs",
+   "ink_real": 0.0227638199643802,
+   "ink_gen": 0.18133818472847996
+  },
+  {
+   "pair": "p21",
+   "town": "DUC_14050",
+   "generator": "base",
+   "ink_real": 0.035222222222222224,
+   "ink_gen": 0.12624567901234568
+  },
+  {
+   "pair": "p22",
+   "town": "DUC_28267",
+   "generator": "connectors_stairs",
+   "ink_real": 0.021114814814814815,
+   "ink_gen": 0.18209876543209877
+  }
+ ]
+}

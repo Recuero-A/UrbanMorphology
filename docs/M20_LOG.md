@@ -2625,3 +2625,23 @@ methodology and statistics, and games technical direction.
   * Cost (for the D6 budget): A0 seeds 2–4 mean 1,497 s; hybrid mean 1,128 s (about 2× the 551 s planning value);
     55.0 CPU-h in all versus the 39 CPU-h estimate; wall 9.7 h on 6 workers. The D4d round cap was hit in 30 of
     the 66 new A0 runs. The hold-H budget is to be recomputed at D6 with these means.
+
+## 2026-12-02
+
+* **M22 committee (exploratory, train-H only): plan in `docs/M22_PLAN.md`.** Five reviewers (ML, statistics, urban
+  planning / GIS, games / graphics, methods auditor); one blocking objection (where M22's confirmation towns come from)
+  resolved by ruling 6 (a new sealed set, hold-H2, needs the PI's go). Nothing sealed was read; M20's D6 and hold-H
+  look are unchanged (M22 ruling 1). Analyses: `scripts/m22_road_classes.py`, `scripts/m22_tile_class_check.py`,
+  `scripts/m22_image_c2st_feasibility.py`; outputs `outputs/m22/`. Key measured facts (Mac, exploratory):
+  * In whole-town mode the base neural generator (A0) puts 93.5 % of its street length in its pedestrian-type class
+    "minor" (real train-H 1.25 %, training tiles 2.6 %); main roads 1.2 % (real 29 %); 718 vs 47 three- and four-way
+    junctions per km² (22 towns × 4 seeds). Plain tile-mode sampling of the same network gives 2.8 % minor (24
+    train-H windows), so the collapse comes from the whole-town sampler; E0 diagnoses it.
+  * Real main roads vs ordinary streets (26 towns): median link grade 4.4 vs 6.8 % (25/26 towns), fall-line index
+    0.41 vs 0.53 (25/26), continuous stroke 851 vs 269 m (26/26), dead-end links 0.1 vs 20 %. Main-road density
+    5.3 → 1.1 km/km² from 0–5 % to > 30 % land; main share lower on steep land in 21/26 towns. No robust town-level
+    slope relation (depends on the slope definition).
+  * Tags vs functional hierarchy: stroke-length AUC for tagged main 0.83 (median), betweenness 0.70; main share
+    0.08–0.79 by town, country effect p = 0.018 (Kruskal, exploratory).
+  * Real density: variogram range median 392 m; terrain + position predict at most about 22 % of within-town density
+    variation (peak at 384 m windows). Survey-1 pairs: "more ink = generated" gets 22/22.

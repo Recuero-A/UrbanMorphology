@@ -1,0 +1,24 @@
+{
+ "gen_class_share": [
+  0.1098,
+  0.1605,
+  0.7015,
+  0.0282
+ ],
+ "real_class_share": [
+  0.122,
+  0.2376,
+  0.633,
+  0.0074
+ ],
+ "classes": [
+  "major",
+  "mid",
+  "local",
+  "minor"
+ ],
+ "gen_median_km_per_tile": 3.9767445751430293,
+ "real_km_per_tile": 4.753375411271467,
+ "tiles": 24,
+ "machine": "MacBook-Pro-63.local"
+}
