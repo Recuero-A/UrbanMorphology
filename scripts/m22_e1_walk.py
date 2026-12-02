@@ -36,7 +36,7 @@ Politeness: one Overpass request at a time per machine (a file lock shared by al
 requests, retries with exponential back-off, HTTP 429 / 503 / 504 honour Retry-After; downloads (FABDEM, GHS-BUILT,
 GLO-30) one at a time per machine, to a temporary file then renamed.
 
-    python scripts/m22_e1_walk.py list | run ID | done ID | summarize | probe    [--k K] [--target N]
+    python scripts/m22_e1_walk.py list | pending | run ID | done ID | summarize | probe    [--k K] [--target N]
 ``probe`` checks that this machine reaches Overpass, FABDEM (huggingface), GLO-30 (AWS) and GHSL (JRC).
 
 Never read: hold / study / dev lists other than as id membership (guard), any sealed data. Train list only.
@@ -499,6 +499,9 @@ def main() -> int:
     if cmd == "list":
         print("\n".join(r["id"] for r in candidates(opt("--k", "E1_K", 400))))
         return 0
+    if cmd == "pending":                                          # the runner's checkpoint scan, one process
+        print("\n".join(r["id"] for r in candidates(opt("--k", "E1_K", 400)) if not valid(r["id"])))
+        return 0
     if cmd == "done" and len(a) >= 2:
         return 0 if valid(a[1]) else 1
     if cmd == "run" and len(a) >= 2:
@@ -507,7 +510,7 @@ def main() -> int:
         return summarize(opt("--target", "E1_TARGET", 100))
     if cmd == "probe":
         return probe()
-    print("usage: m22_e1_walk.py list | run ID | done ID | summarize | probe  [--k K] [--target N]", file=sys.stderr)
+    print("usage: m22_e1_walk.py list | pending | run ID | done ID | summarize | probe  [--k K] [--target N]", file=sys.stderr)
     return 2
 
 
