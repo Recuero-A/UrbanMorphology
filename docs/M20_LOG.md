@@ -2615,3 +2615,13 @@ methodology and statistics, and games technical direction.
   estimate (arithmetic means: F10's ungated train-H A0 1,353 s; the look's hybrid 551 s, measure 20 s): about
   39 CPU-h, so about 7 h on 6 workers; expected finish around 21:00 KST. Only process lines are watched;
   `report` runs once after the last job.
+* **D4b ruling 5 result: the train-H variance pilot (finished 1 Dec, 23:24 KST).** 88/88 runs ok, none re-run,
+  none missing; `report` run once (`data/processed/m20/trainh/pilot/report.json`). Contrast H1 + H2 − A0 on
+  m6_15@unit, 22 towns × 4 seeds:
+  * Mean paired difference +0.0340 (median town +0.0346); **22/22 towns positive**.
+  * Town-level ANOVA: s²_within 4.56e-4, s²_between 1.48e-4, v(24) 1.67e-4, 80 % upper bound 2.27e-4 →
+    N_train = 37.2. Block sensitivity (19 one-degree blocks): N = 43.9. N_train = 43.9 (the larger).
+  * **N = max(44, 43.9, 40) = 44.** Hold-H's N is unchanged from the look's.
+  * Cost (for the D6 budget): A0 seeds 2–4 mean 1,497 s; hybrid mean 1,128 s (about 2× the 551 s planning value);
+    55.0 CPU-h in all versus the 39 CPU-h estimate; wall 9.7 h on 6 workers. The D4d round cap was hit in 30 of
+    the 66 new A0 runs. The hold-H budget is to be recomputed at D6 with these means.
