@@ -1,0 +1,6 @@
+{"note": "M22 stages, run by scripts/m22_runner.py on the lab server (one machine for every stage). See docs/M22_PLAN.md section 7. hold-H2 (scripts/m22_holdh2.py) is added after M20's hold-H walk exists (it refuses before).",
+ "stages": [
+  {"name": "e0", "script": "scripts/m22_e0_diagnosis.py", "summarize": true},
+  {"name": "e1", "script": "scripts/m22_e1_walk.py", "summarize": true, "nice": 15, "max_jobs": 3,
+   "env": {"E1_K": "2500", "E1_TARGET": "100"}}
+ ]}
