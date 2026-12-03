@@ -244,3 +244,29 @@ edge. Evaluation, pre-registered then: seam metrics (junction density, dead-ends
 discontinuities in a band around each seam vs the same band in the interior and in real towns), and comparison of
 composed cities against real multi-centre cities (conurbations formed from merged towns) at matched size, with real
 large cities as a held-out set drawn by a seeded walk. Until then, no claim about cities above the data's size range.
+
+## 2026-12-03 — E1 OSM source: Geofabrik extracts prepared (not yet switched)
+
+Reason: the public Overpass instances were overloaded (overpass-api.de "at capacity", maps.mail.ru 504, kumi 500);
+E1 paused at 2,918 / 5,000 candidates (122 accepted).
+* `scripts/m22_e1_walk.py`: env `E1_OSM_SOURCE=geofabrik|overpass` (default overpass, behaviour unchanged). Geofabrik
+  mode: smallest containing extract from index-v1.json (several merged at a border), one download at a time,
+  resumable, md5-verified, kept at data/raw/geofabrik/<region>.osm.pbf + sidecar JSON (url, md5, bytes, replication
+  timestamp). Per town: `osmium extract -b` of the same bounds as the Overpass queries + `tags-filter` with the same tags
+  (gate: w/highway, complete ways; build clip: the m20_towns query tag set, `smart`), written in the formats the gate and
+  m20_towns read; the cuts are kept. Results record osm_source, extract and extract timestamp. New subcommands
+  `regions` / `fetch` / `cleanup` / `equiv`. Option `E1_GF_MERGE=1`: never a continent extract where country extracts
+  can be merged.
+* Data are current (extract timestamp 2026-12-01T20:58:13Z), not attic data at the pinned snapshot 2026-11-27.
+* Equivalence check (data/processed/m22/walk/e1/equiv/equiv.json), 5 accepted + 3 gate-failed train towns
+  (DUC_1622, DUC_21096, DUC_26616, DUC_20554, DUC_26972; DUC_1625, DUC_14384, DUC_26451): ways, vehicular km, built
+  cells, coverage and the gate decision identical for all 8 (0 flips; largest difference DUC_1622 vehicular km 67.53
+  vs 67.52). Domain vehicular-class km of the build clip: DUC_1622 164.46 vs 164.45, DUC_21096 43.78 vs 43.78.
+* Not switched: the remaining 2,082 candidates need 101.4 GB of extracts under the smallest-containing rule (border
+  towns pull europe 35.6 GB, north-america 19.6, asia 16.6, africa 8.0, south-america 4.2) — over the 60 GB limit.
+  With `E1_GF_MERGE=1`: 18.8 GB (91 extracts). Awaiting a decision.
+
+**Switch applied (3 Dec 2026, evening):** E1 now runs with `E1_OSM_SOURCE=geofabrik`, `E1_GF_MERGE=1` (border towns cut
+from merged neighbouring country extracts; about 18.8 GB over 91 extracts), 6 jobs. Towns before the switch carry the
+Overpass pin (2026-11-27); towns after carry the extract timestamp, recorded per result (`osm_source`,
+`osm_extract_timestamp`). Big regional extracts are deleted after E1 (`m22_e1_walk.py cleanup`); per-town cuts are kept.
