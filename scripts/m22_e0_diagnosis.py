@@ -8,6 +8,7 @@ Development work on train-H only, descriptive, fixed arm list (no arm is selecte
     no_reuse    A0 with junction_reuse_m = 0 (M17 F1 off; degree_prior kept)
     no_smc      the plain anchored sampler: the same network + terrain + J potentials, ONE chain (m14 preset
                 na_myopic: method energy, particles 1) instead of NA-SMC's 4 particles; "plain" = no SMC only
+    both_fixes  no_deadend and mask_minor together (added 3 Dec after E0, PI's go; follow-up, not in the fixed list)
     mask_minor  A0 with the class head's logit for class 3 set to -inf at every decoded step (a pass-through
                 subclass of the sampler's ``decode``; nothing else changes)
 Towns UC_1376, UC_3370, DUC_18136, UC_4729 (train-H, guarded as m20_trainh_a0.guard); seeds 1-2 -> 48 jobs.
@@ -55,11 +56,12 @@ sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts")]
 
 OUT = ROOT / "outputs" / "m22" / "e0"
 RES_DIR, DBG_DIR = OUT / "results", OUT / "debug"
-ARMS = ("full", "no_terrain", "no_deadend", "no_reuse", "no_smc", "mask_minor")
+ARMS = ("full", "no_terrain", "no_deadend", "no_reuse", "no_smc", "mask_minor", "both_fixes")
 ARM_LABEL = {"full": "Full A0", "no_terrain": "No terrain weights", "no_deadend": "No dead-end penalty",
-             "no_reuse": "No junction reuse", "no_smc": "No SMC (one chain)", "mask_minor": "Pedestrian class masked"}
+             "no_reuse": "No junction reuse", "no_smc": "No SMC (one chain)", "mask_minor": "Pedestrian class masked",
+             "both_fixes": "No dead-end + class masked"}
 ARM_OVER = {"full": {}, "no_terrain": {"tm_len": (), "tm_ci": (), "tm_ci_centre": (), "tm_steep": 0.0},
-            "no_deadend": {"lam_dead": 0.0}, "no_reuse": {"junction_reuse_m": 0.0}, "no_smc": {}, "mask_minor": {}}
+            "no_deadend": {"lam_dead": 0.0}, "no_reuse": {"junction_reuse_m": 0.0}, "no_smc": {}, "mask_minor": {}, "both_fixes": {"lam_dead": 0.0}}
 TOWNS = ("UC_1376", "UC_3370", "DUC_18136", "UC_4729")
 SEEDS = (1, 2)
 CROP, MARGIN, RES = 2048.0, 256.0, 4.0
@@ -151,7 +153,7 @@ def arm_sampler(arm: str, sid: str, seed: int, real: dict):
     site = TownSite(sid, Paths(scratch=False))
     ox, oy = crop_origin(real)
     dom = crop_domain(site.domain(), site.L, ox, oy)
-    bases = (DL.RoundLog,) + ((MaskMinor,) if arm == "mask_minor" else ()) + (Arm, AnchoredGlobalNet)
+    bases = (DL.RoundLog,) + ((MaskMinor,) if arm in ("mask_minor", "both_fixes") else ()) + (Arm, AnchoredGlobalNet)
     S_ = type("S_", bases, {})
     sm = S_(model, {**dom, "site": f"{site.cfg['id']}_{DL.METHOD}"}, CROP, names, norm, pots, cfg)
     sm.anchor = None
@@ -246,7 +248,7 @@ def run(job: str) -> int:
     rec = {"job": job, "arm": arm, "arm_label": ARM_LABEL[arm], "town": sid, "seed": seed, "backbone": DL.BB,
            "method": "na_myopic (one chain)" if arm == "no_smc" else DL.METHOD,
            "overrides": {k: (list(v) if isinstance(v, tuple) else v) for k, v in over.items()}, "cfg": cfg,
-           "class_mask": [MINOR] if arm == "mask_minor" else [],
+           "class_mask": [MINOR] if arm in ("mask_minor", "both_fixes") else [],
            "crop": {"origin": [ox, oy], "side_m": CROP, "town_L": real["L"],
                     "rule": "2048 m square on the unit polygon centroid, 4 m grid, inside [0, L]"},
            "unit_C_km2": C.area / 1e6, "gen": measure(nodes, gj["edges"], gj["cls"], C, F, land),
