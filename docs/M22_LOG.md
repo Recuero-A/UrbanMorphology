@@ -106,3 +106,141 @@ the threshold is computed. Note the exploratory numbers above were seen too; say
 
 Revised rule text replaces the "Measure" and "Threshold" bullets of the section above; the original text is kept for
 the record.
+
+## Committee ruling on scope, diversity and composition (3 Dec 2026)
+
+Same committee (ML, Stat, Urban, Games, Auditor; chair rules). Exploratory, train list only (E1 accepted results,
+M20 train-H and M20 train-flat towns); no hold-H, study-H, dev-H P2, M12 test, M15/M17 metros or sealed data read.
+Numbers computed today on the Mac (script kept out of the repo; to be added as `scripts/m22_under_street.py` before any
+number below is used in the paper).
+
+**Exploratory numbers.** E1 now has **122** accepted (114 towns, 8 cities; 2,690 ineligible, 83 gate-failed, 23 no DEM,
+0 refused oversize). Built-up area p10/50/90 = 0.20 / 0.36 / 1.48 km², none above 3 km²: the "cities" are small cities.
+Countries: BRA 22 %, ITA 21 %, DZA 9 %, ESP 7 %, GTM 6 %. Under-street slope, on the 32 m FABDEM, vehicular streets
+inside the outline (median over towns, p10–p90):
+
+| set | n | outline median slope % | terrain slope under streets % (length-weighted median) | street grade % (length-weighted median, node to node) | share of street length > 8 % grade |
+|---|---|---|---|---|---|
+| E1 accepted | 122 | 19.9 (14.6–29.8) | 17.1 (13.1–23.1) | 5.8 (4.3–8.2) | 38 % (29–51) |
+| M20 train-H | 26 | 19.6 (15.8–27.8) | 16.2 (13.4–22.1) | 5.8 (4.3–7.4) | 37 % (26–46) |
+| M20 train-flat | 21 | 1.4 (0.3–3.3) | 1.5 (0.3–4.7) | 1.0 (0.2–2.2) | 1 % (0–10) |
+
+* Spearman, eligibility slope vs terrain-under-streets: 0.70 (E1), 0.39 (train-H); vs street grade: 0.35 / 0.49.
+  The two families of measure rank hill towns quite differently.
+* The two towns that prompted the question do **not** behave as the maps suggested: DUC_7754 (outline 29 %) has
+  terrain under streets 19 %, street grade 5.9 %, 40 % of street length > 8 %; DUC_18984 (outline 13.7 %) has 18 %,
+  5.3 %, 35 %. On FABDEM both are hill towns with similar street grades. Either the visual reading was wrong or FABDEM
+  is wrong there (Brazilian canopy/building residue); this is unresolved and is itself a finding.
+* Under-street grade varies little between hill towns (E1 p10–p90 4.3–8.2 %); per-edge grade on a 32 m DEM with
+  short edges is smoothed and biased low.
+* 7 accepted E1 towns have an unweighted outline median < 12 % (eligibility uses the built-weighted median); all have
+  terrain under streets ≥ 11 %.
+
+**ML.** The under-street measure is attractive for conditioning, but it is a function of the streets, i.e. of the
+model's output: using it to select training towns selects on the response, and using it as a user control requires
+the generator to hit it, which is a different control from "the land is steep". At 30 m and with node-to-node grades
+the measure has a narrow range and is partly DEM noise, so it cannot carry an eligibility boundary. Brazil + Italy
+at 43 % is a real concern for the learned main-road cost (E2) and density default, which will absorb two national
+street cultures; reweighting is cheap and should be tested, not argued. The 25 % flat share is a guess with no
+experiment behind it; flat towns are cheap, mainly they teach the "no terrain" regime and that is a useful control.
+Composition of big cities from several runs is an inference-time feature of a model that already has boundary
+conditions; it adds no learning claim and should not be in this paper.
+
+**Stat.** Changing the eligibility rule now, after seeing which towns look wrong, is the textbook garden of forking
+paths; and it breaks the only property that makes the E1 sample defensible, namely that it is the same seeded walk as
+M20 with a frozen rule. Two anecdotes (both of which the DEM contradicts) do not justify a rule change. The under-street
+measure should be a **pre-declared reporting and stratification variable**, defined in code before it is computed for
+held-out data, with bands fixed from train only. On country: a ≤ 20 % cap applied now is post hoc and would drop
+accepted towns by an arbitrary order; better a pre-declared **inverse-frequency sample weight** (cap the effective
+weight of any country at 20 %) as a sensitivity arm, and report leave-one-country-out results for BRA and ITA.
+n = 8 cities means no statistical claim about cities whatsoever.
+
+**Urban.** Slope under the streets is the urbanistically meaningful quantity ("how steep are the streets people
+drive"), but a town on a hill whose streets follow the contours is a hill town exactly *because* of that adaptation;
+selecting on low street grade would remove the most interesting cases and selecting on high grade would favour badly
+adapted grids. So it belongs in description, not eligibility. Brazil and Italy dominate because hill towns are where
+they are (Mediterranean, Andean, Brazilian highlands); a per-country cap trades a geography bias for a sampling
+artefact, and two countries do not equal two morphologies (Brazilian hill peripheries and Italian medieval cores
+differ more within each country than many cross-country pairs). The real gap is regional: almost no East/South Asian,
+African (except Algeria) or North-European towns. Composite big cities: real multi-centre cities (conurbations of
+merged towns) do exist, but planned cores, arterial hierarchies and density gradients over 10+ km are not the sum of
+towns; seam realism is a weak evaluation.
+
+**Games.** Small towns and villages are what most open-world and city-builder games need on hills; a stated
+small-town scope is honest and useful. Composing a city from several surrounding-aware generations is exactly how
+designers want to work (paint a district, keep neighbours fixed), and `connect_to` plus region masks are already in
+the API sketch (§6.3); but making it work means boundary conditions (fixed incoming roads at the mask edge), a shared
+main-road layer across runs, and density continuity, none of which exists yet. Show one qualitative demo if it is
+free; do not claim it. 75/25 is fine for the product; the API should expose the flat case regardless.
+
+**Auditor.** Facts the paper must state: the walk selects by built-weighted outline slope ≥ 12 % (M20 frozen rule),
+the scope is small (all built-up < 3 km², 114/122 towns), 43 % of towns are from two countries, the East-Asian stratum
+could not be filled because of OSM incompleteness (a coverage bias, not random), the data source changed from Overpass
+to Geofabrik extracts mid-walk (snapshot dates differ; must be logged per town and reported), and this ruling and the
+previous one were made after inspecting train maps and distributions. The under-street table above was computed on
+train data only and is exploratory. The DUC_7754 disagreement between map and DEM must be checked (one elevation
+profile against a second DEM, e.g. Copernicus GLO-30) before anyone writes "slope" in the paper as if FABDEM were
+ground truth. No rule below may be applied before its text is committed.
+
+**Chair's ruling.**
+1. **Eligibility unchanged.** The walk keeps M20's frozen rule (built-weighted median outline slope ≥ 12 %, bands A/B
+   at 20 %). Reasons: comparability with M20 and with the 122 accepted towns, no post-hoc selection, and the exploratory
+   data do not show the outline measure misclassifying the cited towns. The paper says the rule describes *the land
+   the town sits on*, not its streets.
+2. **Under-street slope: reporting and stratification variable (rule U1 below)**, not a filter and not a control
+   input in this paper.
+3. **Country:** no cap and no removal. Pre-declared sensitivity arm with country-capped weights and leave-one-country-out
+   for BRA and ITA (rule C1). The walk continues unchanged; new candidates do not change the selection rule.
+   "More candidates" alone is not enough and the paper must say so (country table, region gaps).
+4. **Scope:** accepted as **small hill towns and small cities** (GHSL dense urban clusters and small urban centres;
+   built-up ≤ 3 km² in the data). Large cities are outside the claims. **Composition of big cities from several
+   surrounding-aware generations is not in this paper**: at most one clearly labelled qualitative figure in the
+   discussion, no metric, no claim. It is a follow-up paper with its own pre-registered evaluation (rule S1 lists what
+   it needs).
+5. **Flat towns:** included, ratio fixed before training (rule F1).
+6. **Density coverage for E3:** report counts per band (rule D1); a band with < 15 towns is reported but not used for
+   a band-level claim.
+7. **Before anything above is applied:** commit this section and `scripts/m22_under_street.py`; log the
+   Overpass→Geofabrik switch with per-town snapshot dates; check DUC_7754 against a second DEM (descriptive note only,
+   no rule change whatever it shows).
+
+### Rule texts (to be committed before they are applied)
+
+**U1 – under-street slope (descriptive).**
+* Streets: `real['vehicular']['unit_native']` (vehicular streets inside the outline), edges ≥ 1 m.
+* Terrain: the town's `terrain32` (FABDEM, 32 m), bilinear sampling.
+* Measures, per town: (a) **street grade** = length-weighted median over edges of |Δ elevation| / length × 100 between
+  edge end nodes; (b) **terrain slope under streets** = length-weighted median of `slope_pct` sampled at 6 evenly
+  spaced points per edge; (c) share of street length with grade > 8 %.
+* Use: reported for every training, dev and confirmation town; E2/E3/E6 results additionally reported by terciles of
+  (b), with tercile cut points computed once on the E1 + M20 train-H train towns, recorded in this log and not changed.
+* Not used for eligibility, exclusion, weighting or as a model input in M22. Stated limitation: 32 m DEM, node-to-node
+  grades underestimate steep short segments; FABDEM errors not quantified.
+
+**C1 – country balance (sensitivity).**
+* Primary training uses all accepted towns unweighted.
+* Sensitivity arm for E2 and E3: per-town sample weights, equal within a country, chosen as the smallest change to
+  uniform weights such that every country holds ≤ 20 % of total weight (iterative capping and renormalisation); plus leave-one-country-out for BRA and ITA. Reported whatever
+  the result; if the primary and the weighted arm disagree in the sign of the main effect, the paper says the result
+  is country-dependent.
+* The country table (n and share per country, and per region stratum) is published with the data.
+
+**F1 – flat towns in training.**
+* Flat towns are the M20 train-flat accepted towns (built-weighted median slope < 12 % under the M20 rule; currently 21)
+  plus any further flat towns drawn by the same walk.
+* Training mix: hill : flat = 3 : 1 by town count (cap at the available flat count; no duplication).
+* Every result is reported separately for the flat band and for hill bands A (12–20 %) and B (≥ 20 %), and for U1
+  terciles; no pooled-only claims.
+
+**D1 – density coverage for E3.**
+* Bands of outline street density (km/km², the E3 control variable): terciles computed once on the train towns and
+  recorded here. Count towns per band × slope band (A/B/flat) before E3 runs. A cell with < 15 towns is reported
+  descriptively and excluded from cell-level claims; the E3 endpoint is pooled over towns.
+
+**S1 – conditions for the later composition study (not this paper).**
+The generator must support: a region mask; fixed boundary conditions (existing roads and their classes and grades at
+the mask edge, `connect_to`); a main-road layer that can extend an existing network; density continuity across the
+edge. Evaluation, pre-registered then: seam metrics (junction density, dead-ends, grade breaks and class
+discontinuities in a band around each seam vs the same band in the interior and in real towns), and comparison of
+composed cities against real multi-centre cities (conurbations formed from merged towns) at matched size, with real
+large cities as a held-out set drawn by a seeded walk. Until then, no claim about cities above the data's size range.
