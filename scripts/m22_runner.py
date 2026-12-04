@@ -67,7 +67,7 @@ def control() -> dict:
 
 
 def script(st: dict, *args) -> list:
-    return [sys.executable, str(ROOT / st["script"]), *st.get("args", []), *args]
+    return [st.get("python", sys.executable), str(ROOT / st["script"]), *st.get("args", []), *args]   # "python": per-stage venv
 
 
 def ask(st: dict, *args) -> subprocess.CompletedProcess:
