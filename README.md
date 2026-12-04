@@ -87,6 +87,51 @@ in [`docs/`](docs/). Negative results are reported as such.
 | 18 | The strongest defensible paper claim (**in progress**) | M14 result reproduced from stored runs; street distributions vs real; real-city terrain study; leakage-control validation; literature and baselines ([log](docs/M18_LOG.md), [plan](docs/M18_PLAN.md), [audit](docs/M18_AUDIT.md)) |
 
 All Milestone 12–18 numbers come from development data. The held-out test splits have not been evaluated yet.
+Milestones 19–21 (whole-town generation, grade-capped connectors, stairs & switchbacks, the pre-registered M20 study):
+[`docs/M20_PLAN.md`](docs/M20_PLAN.md), [`docs/M20_LOG.md`](docs/M20_LOG.md), [`docs/M21_ASSESSMENT.md`](docs/M21_ASSESSMENT.md).
+
+## Current work: Milestone 22 (controllable, terrain-aware town generator)
+
+Plan: [`docs/M22_PLAN.md`](docs/M22_PLAN.md). Every decision, with its date and reason: [`docs/M22_LOG.md`](docs/M22_LOG.md).
+Runs use [`scripts/m22_runner.py`](scripts/m22_runner.py) (checkpointed jobs, chained stages, core count changeable
+while running; stages in [`configs/m22_pipeline.json`](configs/m22_pipeline.json)).
+
+**Target generator:** main roads first (learned routing cost, exact router under the maximum drivable grade) →
+ordinary streets grown from them (base neural generator, class mix repaired) with a paintable density map →
+grade-capped connectors and stairs & switchbacks → a guarantee pass (every street typed drivable is drivable and
+connected). API: `generate(terrain, region, start_points, connect_to, density, max_drive_grade, max_path_grade,
+stairs_allowed, guarantee_drivable, seed)`.
+
+| Stage | What | Status |
+|---|---|---|
+| E0 | Why the whole-town generator labels most streets pedestrian-type | Done: the dead-end penalty and the free pedestrian class; no arm gives a usable street layer ([log](docs/M22_LOG.md)) |
+| E1 | More training towns (same seeded walk as M20) | Running (Geofabrik extracts) |
+| E2 | Learned main-road cost vs hand cost | Next |
+| E3 | Density control and its window (192–512 m) | Planned |
+| E4 | Automatic realism test (always density-matched) | Planned |
+| E5 | Model size | Planned |
+| E6 | Confirmation on the sealed set hold-H2 (drawn after M20's hold-H walk) | Planned |
+
+**Data rules in force** (each fixed and committed before it was applied; details and disclosure text in the log):
+
+| Rule | What it says | Since |
+|---|---|---|
+| Scope | Small hill towns and small cities: GHSL dense urban clusters / urban centres (≥ 1,500 people/km², ≥ 5,000 people); all have < 3 km² built up. Dispersed hamlets and big cities are outside the data and the claims | 3 Dec |
+| Eligibility | M20's frozen rule: built-up-weighted median slope of the town outline ≥ 12 % (bands A/B split at 20 %) | M20 |
+| Map completeness | Exclude a town whose vehicular street km per km² of GHSL built-up surface is below the minimum over the 26 M20 train-H towns; results reported with and without | 3 Dec |
+| Region rotation | Towns taken in strict round robin over region × size strata (no region dominates by walk order) | M20 |
+| Countries | No cap; sensitivity runs with ≤ 20 % weight per country and leave-one-country-out (Brazil, Italy) | 3 Dec |
+| Flat towns | 5 hill : 1 flat (21 M20 flat towns; PI's decision, the committee proposed 3:1); results per slope band | 4 Dec |
+| Slope descriptions | Street grade sampled every 10 m (no up/down cancelling), slope inside the street envelope: **reporting and grouping only**, never a filter, input or road | 4 Dec |
+| Density coverage | Counts per density × slope cell before E3; no claim for a cell with < 15 towns | 3 Dec |
+| OSM source | Overpass (pin 2026-11-27) until 3 Dec, then Geofabrik extracts (8 / 8 towns identical in the equivalence check); snapshot date recorded per town | 3 Dec |
+| Sealed data | Nothing in M22 reads hold-H, study-H, dev-H P2, the M12 test split or the M15 / M17 held-out metros | 2 Dec |
+
+**Known weaknesses (to be stated in the paper):**
+* two countries make up 43 % of the towns, and East Asia is nearly missing because its OSM mapping is incomplete;
+* only vehicular streets are in the data, so footway alleys and stairs are not learned from real towns;
+* 30 m terrain smooths street grades, and the street–terrain alignment check had no power per town at that resolution;
+* some rules were written after inspecting training maps (disclosed in the log).
 
 ## Generated towns
 

@@ -310,3 +310,10 @@ the minimising |shift|, the share of towns with minimising |shift| > 10 m (liste
 optimum. A minimum near 0 is expected only where streets follow contours; in flat towns the curve is flat and the
 minimum is noise, so the M20 train-flat towns are reported separately and do not enter the reading. No correction is
 applied to any data on the basis of this check unless the PI decides so later.
+
+## PI decision on the flat share (4 Dec 2026)
+
+Hill : flat = **5 : 1** by town count (about 100 hill + the 21 M20 flat train towns), replacing the committee's 3 : 1
+(F1). Reason given by the PI: hill towns already contain flat streets (valley floors, ridge tops), so flat street
+patterns are learned from them too; the flat towns cover fully flat settlements. Results are still reported per slope
+band (flat, A, B, U1b terciles), never pooled only. Recorded before any training.
