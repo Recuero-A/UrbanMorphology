@@ -106,7 +106,7 @@ stairs_allowed, guarantee_drivable, seed)`.
 |---|---|---|
 | E0 | Why the whole-town generator labels most streets pedestrian-type | Done: the dead-end penalty and the free pedestrian class; no arm gives a usable street layer ([log](docs/M22_LOG.md)) |
 | E1 | More training towns (same seeded walk as M20) | Running (Geofabrik extracts) |
-| E2 | Learned main-road cost vs hand cost | Next |
+| E2 | Learned main-road cost vs hand cost | Protocol committed, code smoke-tested; runs on the server when the E1 list is final |
 | E3 | Density control and its window (192–512 m) | Planned |
 | E4 | Automatic realism test (always density-matched) | Planned |
 | E5 | Model size | Planned |
