@@ -317,3 +317,68 @@ Hill : flat = **5 : 1** by town count (about 100 hill + the 21 M20 flat train to
 (F1). Reason given by the PI: hill towns already contain flat streets (valley floors, ridge tops), so flat street
 patterns are learned from them too; the flat towns cover fully flat settlements. Results are still reported per slope
 band (flat, A, B, U1b terciles), never pooled only. Recorded before any training.
+
+## E2 protocol: learned main-road cost vs hand cost (4 Dec 2026)
+
+Written and committed before any training on the full set. Development experiment (M22_PLAN §7, ruling 4), train
+data only: M20 train-H (26), E1 accepted (list read from `configs/m22_e2_e1_ids.txt`, a parameter; snapshot of 4 Dec,
+128 towns; to be replaced by the final E1 list, and the list's sha256 is recorded in the outputs), M20 train-flat at
+hill : flat = 5 : 1 (PI, 4 Dec; with 154 hill towns all 21 flat towns enter). Every id is refused if it is in the M20
+dev / hold / study lists. No hold-H, study-H, dev-H P2, M12 test, M15/M17 metros or sealed data. Script:
+`scripts/m22_e2_maincost.py` (stages `e2_prep`, `e2_train`, `e2_eval`; m22 runner contract).
+
+**Hypothesis.** A cost learned by maximum-margin planning places main roads closer to the real ones than the hand cost
+of M21 X7 / the hierarchical least-cost generator, on held-out towns, with the same router and the same grade cap.
+
+**Problems.** Main roads = OSM classes 0–1 (major, mid) of `real['vehicular']['unit_native']`. Problems = links of the
+main-only subgraph (chains between nodes of degree ≠ 2), ≥ 300 m, closed loops dropped (X7's rule). Real path = the link
+polyline. Exploratory count (prep only, no routing results seen): 2,403 problems; E1 towns median 7 (35 of 128 have
+< 5, 2 have none), train-H 17, flat 18.
+
+**Router (identical for every arm).** terrain32 (FABDEM 32 m) cubic to 8 m, water nearest; 8-connected undirected grid;
+edges with along-edge grade > **12 %** removed (hard cap; switchbacks only from the router); scipy Dijkstra; each
+problem routed in a window = bbox of the real path + max(300 m, 0.5 × chord); endpoints snapped to the nearest cell.
+Reachability depends only on the cap and the window, so it is identical across arms.
+
+**Arms.** (1) **hand**: len × (1 + (g / 0.08)²) × (6 if water) (X7 / C-proc). (2) **learned** (primary): hand ×
+exp(3 tanh(f / 3)), f from a CNN (40,529 parameters; 8 cell features at 8 m: slope, dz/dx, dz/dy, curvature at 16 m,
+TPI 100 m and 300 m, water, GHS-BUILT-S 2020 share; dilated 3×3 convs 1-2-4-8-16, width 32, 16-d embedding) and a shared
+edge head (mean embedding of the two cells + along grade, grade², cross slope). Head output initialised at 0, so the
+model starts at the hand cost and learns a bounded multiplicative correction. The street network is never an input.
+(3) reference: the straight segment. Secondary arms: **cw** (C1 country-capped town weights ≤ 20 %), **lowpass**
+(leakage control: CNN inputs and learned edge features from z smoothed with a 48 m Gaussian; hand factor and cap
+unchanged), **locoBRA / locoITA** (trained without that country, evaluated on its towns).
+
+**Training.** Maximum-margin planning (Ratliff, Bagnell & Zinkevich 2006) with multiplicative loss augmentation:
+per problem [c(real) − c_aug(P*)] / len(real), c_aug(e) = c(e)(1 − α min(1, d_e / 50 m)), P* = Dijkstra on c_aug
+(capped graph), c(real) on the real path's 8-connected cell chain with the uncapped cost (real roads can exceed the cap
+on the DEM); plus λ·mean(f²). α = 0.5, λ = 0.01, Adam lr 1e-3, one step per town (mean over its problems; towns weigh
+equally, or C1 weights in cw), 12 epochs, no early stopping, no validation-based selection (last epoch kept).
+**No pilot tuning:** every value above is fixed a priori. The only runs before this commit were a code smoke test on
+train-H UC_3370 and DUC_28267 (2 epochs) and a 1-epoch timing run on 20 training towns; their numbers are not used to
+choose anything. All are training towns and are excluded from nothing.
+
+**Folds and seeds.** 5 town-level folds, round robin in sha256(id) order within each set (train-H, E1, flat); frozen
+in `outputs/m22/e2/towns.json` at first use. Primary: 5 folds × seeds 0, 1, 2 (15 models); cw and lowpass: 5 folds ×
+seed 0; locoBRA, locoITA: seed 0. 27 training jobs.
+
+**Endpoint (pre-declared, M22_PLAN §7).** Per town: share of real main-road length (problems' real paths, 5 m samples)
+within 50 m of the routed path, unreachable problems scored 0; learned = mean over the 3 seeds of the model whose
+fold excludes the town. Unit = town; difference learned − hand; 95 % interval by town bootstrap (B = 10,000, seed 0,
+percentile), two-sided sign-flip p (B = 10,000, seed 0). Towns with no problem are reported and dropped.
+**Success:** mean difference > 0 and the interval's lower end > 0. **Failure:** upper end < 0. **Inconclusive:**
+otherwise. On failure or inconclusive, ruling 4 applies: the hand cost is used and no learning claim is made.
+
+**Secondary (reported whatever happens, no claim from them; subgroup verdicts only with n ≥ 10):** reachable-only
+score; slope band flat / A / B; U1b terciles (u1b_grade_med, cuts on E1 + M20 train-H from
+`outputs/m22/terrain/terrain_measures.csv`, recorded in the summary); per set; C1 (cw arm; primary arm reweighted;
+LOCO BRA and ITA; primary without BRA / without ITA); lowpass (if the gain disappears under low-pass inputs, the gain is
+read as possible street-bed leakage; the hand cost and cap still see the unsmoothed DEM in every arm); with / without
+the map-completeness exclusions (hook `E2_EXCLUDE`; threshold not yet computed, so this row is empty until it is);
+the straight-segment reference. Known limitation: per-town scores of small E1 towns rest on few problems.
+
+**Stopping rule.** One look at the evaluation. Crashed jobs re-run with the same seed; a job that fails three times
+counts as missing and is reported; no arm, parameter or town is changed after results are seen.
+
+**Machine.** Lab server nlpgpu7, one V100 (GPU venv, torch 2.14.1+cu126) for `e2_train`, at most 4 concurrent jobs, one
+CPU thread each (Dijkstra is CPU); `e2_prep` / `e2_eval` on the same server, CPU venv, one thread per job.
