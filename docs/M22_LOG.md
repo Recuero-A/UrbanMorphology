@@ -270,3 +270,43 @@ E1 paused at 2,918 / 5,000 candidates (122 accepted).
 from merged neighbouring country extracts; about 18.8 GB over 91 extracts), 6 jobs. Towns before the switch carry the
 Overpass pin (2026-11-27); towns after carry the extract timestamp, recorded per result (`osm_source`,
 `osm_extract_timestamp`). Big regional extracts are deleted after E1 (`m22_e1_walk.py cleanup`); per-town cuts are kept.
+
+## Terrain description measures and street–terrain alignment check (protocol, 4 Dec 2026)
+
+Written and committed before any number below is computed. Train data only (E1 accepted towns, M20 train-H, M20
+train-flat); no hold-H, study-H, dev-H P2, M12 test, M15/M17 metros or sealed data. Script:
+`scripts/m22_terrain_measures.py` (m22 stage contract: `list` / `run <id>` / `done <id>` / `summarize`; one town per
+job, single-threaded, result written atomically to `outputs/m22/terrain/results/<id>.json`). The E1 set is the accepted
+ids present when the run starts (E1 is still walking); the count is recorded in the summary.
+
+Common inputs: streets = `real['vehicular']['unit_native']` (vehicular streets inside the GHSL outline), edges ≥ 1 m;
+terrain = the town's `terrain32` (FABDEM, 32 m), bilinear sampling (as `scripts/m22_under_street.py`).
+
+**(a) U1b – street grade, corrected.** Each edge is sampled every 10 m (n = ceil(L/10)+1 evenly spaced points,
+endpoints included); edge grade = Σ|Δz| between consecutive samples / L × 100. Per town: length-weighted median edge
+grade and share of street length with grade > 8 %. U1(a) took |z(end) − z(start)| / L, so an edge that climbs and then
+descends (over a spur or across a gully) cancelled to a low grade (PI's observation); U1b replaces U1(a) for all
+reporting. U1(b) (terrain slope under streets) and the rest of U1 are unchanged. Caveat: on a 32 m DEM, Σ|Δz| at 10 m
+spacing mostly integrates the interpolated surface, so it still smooths sub-32 m relief; it is an upper-bound-ish
+correction of the cancellation, not a field measurement.
+
+**(b) E1 street-envelope slope.** Region = `shapely.concave_hull` of the vehicular street geometry inside the GHSL
+outline (all vertices of the 10 m–densified unit_native edges), `ratio = 0.3`, buffered by 30 m. Ratio 0.3: 0 gives
+the tightest hull (it follows individual streets and splits into slivers), 1 the convex hull (fills unbuilt valleys and
+bays between arms of the town); 0.3 follows the large indentations of the network while staying one region at town
+scale. It is fixed here and not tuned. 30 m ≈ one DEM cell plus a half block of frontage. Measure = median `slope_pct`
+over `terrain32` land cells whose centre lies inside the region; also its area. **Reporting and stratification only:**
+never a filter, never an eligibility or weighting rule, never used in generation or training. The envelope is a
+measurement region; its boundary is **not** added to any network and creates no roads. Caveat: it is derived from the
+streets, so it is partly a function of the model's output (same circularity as U1); it describes where the streets are,
+not the land the town was given.
+
+**(c) Alignment check.** For each town, shift the street network (not the DEM) by (dx, dy), dx, dy ∈ {−20, −15, …, +20} m
+(81 shifts), and recompute the length-weighted median U1b grade on the same streets. Record the grade curve over all 81
+shifts, the minimising shift (ties: smallest |shift|), its magnitude, and the grade reduction at the optimum (median at
+0 minus minimum, absolute and relative). Pre-declared reading: if the minimum lies at |shift| ≤ 5 m for most (> 50 %)
+hill towns, alignment between OSM streets and FABDEM is adequate at the DEM's resolution. Reported: the distribution of
+the minimising |shift|, the share of towns with minimising |shift| > 10 m (listed and flagged), and the reduction at the
+optimum. A minimum near 0 is expected only where streets follow contours; in flat towns the curve is flat and the
+minimum is noise, so the M20 train-flat towns are reported separately and do not enter the reading. No correction is
+applied to any data on the basis of this check unless the PI decides so later.
