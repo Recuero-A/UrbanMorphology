@@ -1,0 +1,26 @@
+# E2 E1 town list, strict: strict frozen rule; data/processed/m22/walk/train_accepted_e1.csv minus M20 train-H, minus map-completeness exclusions (threshold 40.26 km/km2 built-up, 0 excluded). Written by scripts/m22_e1_lists.py, walk order.
+DUC_20145
+UC_172
+DUC_7847
+DUC_55563
+UC_4282
+DUC_27082
+DUC_18967
+UC_157
+DUC_1558
+DUC_56870
+UC_2356
+DUC_14191
+DUC_21096
+UC_1374
+DUC_8054
+DUC_73623
+UC_4525
+DUC_32372
+DUC_19629
+DUC_7791
+DUC_57805
+UC_4340
+DUC_13124
+DUC_19559
+DUC_7971

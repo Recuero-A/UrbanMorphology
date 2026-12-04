@@ -1,0 +1,23 @@
+{
+ "note": "M22 E2 on nlpgpu7 (docs/M22_LOG.md, E2 protocol + E1 amendment B). Two variants in one runner: primary (E1 list = amendment B walk, outputs/m22/e2) first, so it gets cores first; sensitivity (strict frozen-rule list, outputs/m22/e2_strict). Run with M22_PIPELINE=configs/m22_pipeline_e2.json M22_RUN=outputs/m22/run_e2. The completeness rule excluded 0 towns (configs/m22_e2_completeness_excluded.txt is empty).",
+ "stages": [
+  {"name": "e2_prep", "script": "scripts/m22_e2_maincost.py", "args": ["e2_prep"], "max_jobs": 4,
+   "python": "/media/sdd6/antonio_urbanmorph/venv/bin/python",
+   "env": {"E2_OUT": "outputs/m22/e2", "E2_E1_LIST": "configs/m22_e2_e1_ids.txt", "E2_EXCLUDE": "configs/m22_e2_completeness_excluded.txt"}},
+  {"name": "e2_train", "script": "scripts/m22_e2_maincost.py", "args": ["e2_train"], "max_jobs": 4, "after": ["e2_prep"],
+   "python": "/media/sdd6/antonio_urbanmorph/venv-gpu/bin/python",
+   "env": {"E2_OUT": "outputs/m22/e2", "E2_E1_LIST": "configs/m22_e2_e1_ids.txt", "E2_EXCLUDE": "configs/m22_e2_completeness_excluded.txt", "CUDA_VISIBLE_DEVICES": "0"}},
+  {"name": "e2_eval", "script": "scripts/m22_e2_maincost.py", "args": ["e2_eval"], "max_jobs": 8, "after": ["e2_train"], "summarize": true,
+   "python": "/media/sdd6/antonio_urbanmorph/venv/bin/python",
+   "env": {"E2_OUT": "outputs/m22/e2", "E2_E1_LIST": "configs/m22_e2_e1_ids.txt", "E2_EXCLUDE": "configs/m22_e2_completeness_excluded.txt"}},
+  {"name": "e2s_prep", "script": "scripts/m22_e2_maincost.py", "args": ["e2_prep"], "max_jobs": 4,
+   "python": "/media/sdd6/antonio_urbanmorph/venv/bin/python",
+   "env": {"E2_OUT": "outputs/m22/e2_strict", "E2_E1_LIST": "configs/m22_e2_e1_ids_strict.txt", "E2_EXCLUDE": "configs/m22_e2_completeness_excluded.txt"}},
+  {"name": "e2s_train", "script": "scripts/m22_e2_maincost.py", "args": ["e2_train"], "max_jobs": 4, "after": ["e2s_prep"],
+   "python": "/media/sdd6/antonio_urbanmorph/venv-gpu/bin/python",
+   "env": {"E2_OUT": "outputs/m22/e2_strict", "E2_E1_LIST": "configs/m22_e2_e1_ids_strict.txt", "E2_EXCLUDE": "configs/m22_e2_completeness_excluded.txt", "CUDA_VISIBLE_DEVICES": "0"}},
+  {"name": "e2s_eval", "script": "scripts/m22_e2_maincost.py", "args": ["e2_eval"], "max_jobs": 8, "after": ["e2s_train"], "summarize": true,
+   "python": "/media/sdd6/antonio_urbanmorph/venv/bin/python",
+   "env": {"E2_OUT": "outputs/m22/e2_strict", "E2_E1_LIST": "configs/m22_e2_e1_ids_strict.txt", "E2_EXCLUDE": "configs/m22_e2_completeness_excluded.txt"}}
+ ]
+}

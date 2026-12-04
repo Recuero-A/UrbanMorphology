@@ -105,8 +105,8 @@ stairs_allowed, guarantee_drivable, seed)`.
 | Stage | What | Status |
 |---|---|---|
 | E0 | Why the whole-town generator labels most streets pedestrian-type | Done: the dead-end penalty and the free pedestrian class; no arm gives a usable street layer ([log](docs/M22_LOG.md)) |
-| E1 | More training towns (same seeded walk as M20) | Running (Geofabrik extracts) |
-| E2 | Learned main-road cost vs hand cost | Protocol committed, code smoke-tested; runs on the server when the E1 list is final |
+| E1 | More training towns (same seeded walk as M20) | Done: 5,000 candidates, 168 accepted results; strict rule stops at 26 + 25 E1 towns (East Asia cannot supply its next town), amendment B (post hoc) gives 26 + 94 E1 towns; 0 excluded by map completeness |
+| E2 | Learned main-road cost vs hand cost | Running on the server: primary list (amendment B, 141 towns) and strict-rule sensitivity list (61 towns) |
 | E3 | Density control and its window (192–512 m) | Planned |
 | E4 | Automatic realism test (always density-matched) | Planned |
 | E5 | Model size | Planned |
@@ -118,17 +118,20 @@ stairs_allowed, guarantee_drivable, seed)`.
 |---|---|---|
 | Scope | Small hill towns and small cities: GHSL dense urban clusters / urban centres (≥ 1,500 people/km², ≥ 5,000 people); all have < 3 km² built up. Dispersed hamlets and big cities are outside the data and the claims | 3 Dec |
 | Eligibility | M20's frozen rule: built-up-weighted median slope of the town outline ≥ 12 % (bands A/B split at 20 %) | M20 |
-| Map completeness | Exclude a town whose vehicular street km per km² of GHSL built-up surface is below the minimum over the 26 M20 train-H towns; results reported with and without | 3 Dec |
+| Map completeness | Exclude a town whose vehicular street km per km² of GHSL built-up surface is below the minimum over the 26 M20 train-H towns (threshold 40.3; 0 E1 towns excluded); results reported with and without | 3 Dec |
 | Region rotation | Towns taken in strict round robin over region × size strata (no region dominates by walk order) | M20 |
+| Rotation amendment B (post hoc) | A stratum that cannot supply its next town drops out of the rotation instead of stopping the walk; decided after seeing the strict stop at 51; E2 reported on both lists (primary: amended, sensitivity: strict) | 4 Dec |
 | Countries | No cap; sensitivity runs with ≤ 20 % weight per country and leave-one-country-out (Brazil, Italy) | 3 Dec |
 | Flat towns | 5 hill : 1 flat (21 M20 flat towns; PI's decision, the committee proposed 3:1); results per slope band | 4 Dec |
 | Slope descriptions | Street grade sampled every 10 m (no up/down cancelling), slope inside the street envelope: **reporting and grouping only**, never a filter, input or road | 4 Dec |
-| Density coverage | Counts per density × slope cell before E3; no claim for a cell with < 15 towns | 3 Dec |
+| Density coverage | Counts per density × slope cell before E3; no claim for a cell with < 15 towns (primary set: only low/mid/high density × band A and high density × flat reach 15) | 3 Dec |
 | OSM source | Overpass (pin 2026-11-27) until 3 Dec, then Geofabrik extracts (8 / 8 towns identical in the equivalence check); snapshot date recorded per town | 3 Dec |
 | Sealed data | Nothing in M22 reads hold-H, study-H, dev-H P2, the M12 test split or the M15 / M17 held-out metros | 2 Dec |
 
 **Known weaknesses (to be stated in the paper):**
-* two countries make up 43 % of the towns, and East Asia is nearly missing because its OSM mapping is incomplete;
+* two countries (Brazil, Italy) make up 34 % of the 94 E1 towns of the primary list, and East Asia is nearly missing (4 E1 towns, all before the strict stop): its OSM mapping is incomplete, so its stratum ran out of usable candidates and stopped the strict walk;
+* the rotation rule was amended after seeing the walk's outcome (amendment B); E2 is reported on both the amended and the strict list;
+* the amended walk's density × slope cells are thin: no band-B cell and only one flat cell reaches 15 towns;
 * only vehicular streets are in the data, so footway alleys and stairs are not learned from real towns;
 * 30 m terrain smooths street grades, and the street–terrain alignment check had no power per town at that resolution;
 * some rules were written after inspecting training maps (disclosed in the log).

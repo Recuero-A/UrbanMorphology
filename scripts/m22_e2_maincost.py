@@ -2,7 +2,8 @@
 
 Protocol: docs/M22_LOG.md, section "E2 protocol" (committed before any full run). Plan: docs/M22_PLAN.md sec. 6 layer 2,
 sec. 7 (E2 row and pre-declared endpoint), sec. 9 rulings 4 and 9. Train data only: M20 train-H, E1 accepted (list read
-from a file, E2_E1_LIST, default configs/m22_e2_e1_ids.txt), M20 train-flat. Every id is refused if it is in the M20
+from a file, E2_E1_LIST, default configs/m22_e2_e1_ids.txt = primary, amendment B walk; the strict-rule sensitivity
+variant uses configs/m22_e2_e1_ids_strict.txt with E2_OUT=outputs/m22/e2_strict), M20 train-flat. Every id is refused if it is in the M20
 dev / hold / study lists. Nothing else is read.
 
 Stages (m22 runner contract: list / pending / run <id> / done <id> / summarize; one job per call, result written
@@ -69,7 +70,7 @@ LISTS = ROOT / "configs" / "m20_pool" / "lists"
 E1_LIST = Path(os.environ.get("E2_E1_LIST", ROOT / "configs" / "m22_e2_e1_ids.txt"))
 E1_RES = ROOT / "data" / "processed" / "m22" / "walk" / "e1" / "results"
 TERRAIN = ROOT / "outputs" / "m22" / "terrain" / "terrain_measures.csv"
-EXCLUDE = os.environ.get("E2_EXCLUDE")              # map-completeness rule: file of excluded ids (threshold not yet set)
+EXCLUDE = os.environ.get("E2_EXCLUDE")              # map-completeness rule: file of excluded ids (outputs/m22/e1_lists)
 ONLY = os.environ.get("E2_ONLY")                    # smoke tests: comma-separated ids restrict every stage
 
 # ---------------------------------------------------------------- fixed parameters (protocol)
@@ -112,8 +113,11 @@ def h8(s: str) -> int:
 def towns() -> list[dict]:
     """[{id, set (M20H | E1 | M20F), iso3, fold}], frozen to outputs/m22/e2/towns.json at first call."""
     f = OUT / "towns.json"
+    e1 = [l.strip() for l in E1_LIST.read_text().splitlines() if l.strip() and not l.startswith("#")]
     if f.exists():
         T = json.loads(f.read_text())
+        if sorted(t["id"] for t in T if t["set"] == "E1") != sorted(e1):   # one frozen town set per output dir
+            raise SystemExit(f"refused: {f} was frozen from another E1 list than {E1_LIST} (use another E2_OUT)")
     else:
         import pandas as pd
         own = set(pd.read_csv(LISTS / "train.csv.gz", usecols=["id"]).id)
@@ -121,7 +125,6 @@ def towns() -> list[dict]:
         T = []
         for a in csv.DictReader(open(WALK / "train_accepted.csv")):
             T.append({"id": a["id"], "set": "M20H", "iso3": a["iso3"]})
-        e1 = [l.strip() for l in E1_LIST.read_text().splitlines() if l.strip() and not l.startswith("#")]
         for i in e1:
             r = json.loads((E1_RES / f"{i}.json").read_text())
             if r.get("outcome") != "accepted":
@@ -140,6 +143,9 @@ def towns() -> list[dict]:
             for k, t in enumerate(sorted((t for t in T if t["set"] == s), key=lambda t: h8(t["id"]))):
                 t["fold"] = k % N_FOLDS
         put_json(f, T)
+        put_json(OUT / "towns_source.json", {"e1_list": str(E1_LIST), "e1_list_sha256":
+                 hashlib.sha256(E1_LIST.read_bytes()).hexdigest(), "n": len(T), "frozen_utc": time.strftime(
+                 "%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
     if ONLY:
         keep = set(ONLY.split(","))
         T = [t for t in T if t["id"] in keep]
@@ -704,9 +710,11 @@ def summarize():
     add("all towns, reachable problems only", df, "d_reach_main")
     if excl:
         add("without completeness exclusions", df[~df.excluded_completeness])
+    elif EXCLUDE:
+        rows.append({"analysis": "without completeness exclusions", "note": f"0 towns excluded ({EXCLUDE}): "
+                     "identical to the primary row"})
     else:
-        rows.append({"analysis": "without completeness exclusions", "note": "hook only: E2_EXCLUDE not set "
-                     "(completeness threshold not yet computed)"})
+        rows.append({"analysis": "without completeness exclusions", "note": "hook only: E2_EXCLUDE not set"})
     for b in ("flat", "A", "B"):
         add(f"slope band {b}", df[df.band == b])
     for k in ("T1", "T2", "T3"):

@@ -36,7 +36,7 @@ Politeness: one Overpass request at a time per machine (a file lock shared by al
 requests, retries with exponential back-off, HTTP 429 / 503 / 504 honour Retry-After; downloads (FABDEM, GHS-BUILT,
 GLO-30) one at a time per machine, to a temporary file then renamed.
 
-    python scripts/m22_e1_walk.py list | pending | run ID | done ID | summarize | probe    [--k K] [--target N]
+    python scripts/m22_e1_walk.py list | pending | run ID | done ID | summarize | probe    [--k K] [--target N] [--amend-b]
 ``probe`` checks that this machine reaches Overpass, FABDEM (huggingface), GLO-30 (AWS) and GHSL (JRC).
 
 Never read: hold / study / dev lists other than as id membership (guard), any sealed data. Train list only.
@@ -711,14 +711,21 @@ def run(sid: str) -> int:
 
 
 # ---------------------------------------------------------------- summarize: replay the walk rule
-def summarize(target: int) -> int:
+AMEND = os.environ.get("E1_AMEND", "strict")              # strict (frozen rule) | B (post-hoc amendment, 4 Dec 2026)
+
+
+def summarize(target: int, amend: str = "strict") -> int:
+    """Replay the walk rule. ``strict``: the frozen rule, the replay stops at the first candidate without a result.
+    ``B`` (amendment B, post hoc, docs/M22_LOG.md 4 Dec 2026): a stratum whose next candidate has no result drops out
+    of the rotation (like an exhausted stratum) and the others continue. B writes *_amendB files; strict files are
+    untouched by a B replay."""
     import pandas as pd
     Q, A, terr = queues()
     listed = {r["id"] for r in candidates(opt("--k", "E1_K", 400))}
     per_block = A.groupby("block").size().to_dict()
     acc = [{**r, "walk_order": i + 1, "source": "M20 train walk"} for i, r in enumerate(A.to_dict("records"))]
     pos = {s: 0 for s in Q}
-    exhausted, log, pending = set(), [], None
+    exhausted, log, pending, dropped = set(), [], None, []
     while len(acc) < target and pending is None and len(exhausted) < len(Q):
         for s in sorted(Q):
             if s in exhausted or len(acc) >= target or pending:
@@ -737,7 +744,13 @@ def summarize(target: int) -> int:
                     pos[s] += 1
                     continue
                 if not valid(r["id"]):
-                    pending = {"id": r["id"], "stratum": s, "rank": int(r["rank"]), "listed": r["id"] in listed}
+                    p = {"id": r["id"], "stratum": s, "rank": int(r["rank"]), "listed": r["id"] in listed,
+                         "at_accepted": len(acc)}
+                    if amend == "B":                              # amendment B: the stratum drops out
+                        dropped.append(p)
+                        exhausted.add(s)
+                    else:
+                        pending = p
                     break
                 res = json.loads(result_file(r["id"]).read_text())
                 pos[s] += 1
@@ -749,17 +762,19 @@ def summarize(target: int) -> int:
                     per_block[r["block"]] = per_block.get(r["block"], 0) + 1
                     break
     WALK22.mkdir(parents=True, exist_ok=True)
+    sfx = "_amendB" if amend == "B" else ""
     D = pd.DataFrame(acc[:target])
-    D.to_csv(WALK22 / "train_accepted_e1.csv", index=False)
-    pd.DataFrame(log).to_csv(WALK22 / "e1_walk_log.csv", index=False)
+    D.to_csv(WALK22 / f"train_accepted_e1{sfx}.csv", index=False)
+    pd.DataFrame(log).to_csv(WALK22 / f"e1_walk_log{sfx}.csv", index=False)
     R = pd.DataFrame([json.loads(f.read_text()) for f in sorted(RESULTS.glob("*.json"))])
     outc = R.outcome.value_counts() if len(R) else pd.Series(dtype=int)
-    st = {"target": target, "accepted": len(D), "complete": len(D) >= target, "pending": pending,
+    st = {"rule": amend, "target": target, "accepted": len(D), "complete": len(D) >= target, "pending": pending,
+          "dropped_strata_B": dropped,
           "exhausted_strata": sorted(exhausted), "jobs_done": len(R), "job_outcomes": outc.to_dict(),
           "by_stratum": D.groupby("stratum").size().to_dict() if len(D) else {},
           "seconds_median_by_outcome": R.groupby("outcome").seconds.median().to_dict() if len(R) else {},
           "utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
-    put_json(WALK22 / "e1_status.json", st)
+    put_json(WALK22 / f"e1_status{sfx}.json", st)
     print(json.dumps(st, indent=1, default=str))
     if pending:
         print(f"replay stopped at {pending['id']} ({pending['stratum']}): "
@@ -854,7 +869,7 @@ def main() -> int:
     if cmd == "run" and len(a) >= 2:
         return run(a[1])
     if cmd == "summarize":
-        return summarize(opt("--target", "E1_TARGET", 100))
+        return summarize(opt("--target", "E1_TARGET", 100), "B" if "--amend-b" in a else AMEND)
     if cmd == "probe":
         return probe()
     if cmd in ("regions", "fetch"):

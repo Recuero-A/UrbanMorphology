@@ -382,3 +382,54 @@ counts as missing and is reported; no arm, parameter or town is changed after re
 
 **Machine.** Lab server nlpgpu7, one V100 (GPU venv, torch 2.14.1+cu126) for `e2_train`, at most 4 concurrent jobs, one
 CPU thread each (Dijkstra is CPU); `e2_prep` / `e2_eval` on the same server, CPU venv, one thread per job.
+
+## E1 rule amendment B (post hoc, 4 Dec 2026)
+
+**What happened.** E1 finished its 5,000 listed jobs (`E1_K=5000`; data/processed/m22/walk/e1/results: 168 accepted,
+143 gate-failed, 4,644 ineligible, 45 no DEM). The frozen replay (`summarize`, strict rule) stopped at **51** accepted
+(26 M20 train-H + 25 E1; target 100): stratum R3:town (East Asia) could not supply its next town (DUC_72159, rank
+3684, not among the 5,000 listed candidates), and R1:city, R2:city, R3:city were exhausted. Under the frozen rule the
+walk stops at the first stratum that cannot supply its next candidate.
+
+**Change (amendment B).** A stratum that cannot supply its next town (next candidate without a result) **drops out of
+the rotation**, as an exhausted stratum already does; the other strata continue in the same round-robin order. Every
+other part of the rule is unchanged (list order, terrain eligibility ≥ 12 %, ≤ 2 accepted per 1° block counting
+train-H, OSM gate, build success). Target raised to **200** (the "200 later" of the walk's docstring) so that the
+amended walk runs until every stratum has dropped out or is exhausted. Implemented as `m22_e1_walk.py summarize
+--amend-b` (or `E1_AMEND=B`); it writes `train_accepted_e1_amendB.csv`, `e1_walk_log_amendB.csv`,
+`e1_status_amendB.json`; the strict replay (default) and its files are unchanged; no result file was touched.
+
+**Post-hoc disclosure.** The PI chose B on 4 Dec **after** seeing the walk's outcome (the strict stop at 51 and the
+168 accepted results). It is a deviation from the frozen rule and is reported as such in the paper. Logged before any
+E2 training.
+
+**Outcome of the amended replay.** 120 accepted (26 train-H + **94 E1**), not 168: the other 74 accepted results fall
+in 1° blocks that already hold 2 accepted towns when the replay reaches them (the block cap is part of the frozen rule;
+the job list only pre-filtered blocks capped by the 26 train-H towns, so these jobs ran but the replay does not take
+them). Strata dropped under B: R3:town at 51 accepted (DUC_72159), R4:town at 81 (DUC_9916), R2:town at 120
+(DUC_6273); all others exhausted. E1 by stratum: R1:town 27, R2:town 42, R2:city 3, R3:town 4, R4:town 14, R4:city 4
+(R1:city, R3:city 0). East Asia (R3) contributes 4 E1 towns, all from the strict part of the walk.
+
+**Map-completeness rule** (as revised 3 Dec; vehicular km inside the outline per km² of GHSL built-up). Threshold =
+minimum over the 26 M20 train-H towns = **40.26** (UC_8956), computed today, not changed afterwards. Excluded: **0** of
+94 (primary) and **0** of 25 (strict); E1 minimum 42.94. The with/without sensitivity row of E2 is therefore identical
+to the primary row (`configs/m22_e2_completeness_excluded.txt` is empty). Script: `scripts/m22_e1_lists.py`
+(outputs/m22/e1_lists/completeness.json).
+
+**E2 reported under both lists.** Primary = amended walk, `configs/m22_e2_e1_ids.txt` (94 E1; with 26 train-H and
+21 flat = 141 towns), outputs/m22/e2. Sensitivity = strict-rule list, `configs/m22_e2_e1_ids_strict.txt` (25 E1;
+with 26 train-H and 51 // 5 = 10 flat = 61 towns), `E2_OUT=outputs/m22/e2_strict`. Same protocol, folds, seeds and
+arms in both; each output directory freezes its own towns.json (and towns_source.json with the list's sha256) and
+refuses a different list. Both verdicts are reported; if they disagree, the paper says so.
+
+**D1 cells (primary training set, 141 towns).** Outline street density terciles on these towns: cuts **8.62** and
+**11.91** km/km² (18 E1 towns not in the frozen terrain-measures set computed from real.pkl with the same formula).
+
+| density \ slope | flat | A | B |
+|---|---|---|---|
+| low | 3 | 39 | 5 |
+| mid | 3 | 36 | 8 |
+| high | 15 | 29 | 3 |
+
+Cells with ≥ 15 towns (cell-level claims allowed): low-A, mid-A, high-A, high-flat. All band-B cells and low/mid-flat
+are descriptive only.
