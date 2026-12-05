@@ -592,6 +592,10 @@ def run_eval(i: str):
         return 0
     t = next(t for t in towns() if t["id"] == i)
     d = load_prep(i)
+    if not d["probs"]:                    # no problem (1x1 placeholder crop, np.gradient fails): record and stop
+        put_json(f, {"id": i, "set": t["set"], "iso3": t["iso3"], "fold": t["fold"], "n_probs": 0, "rows": [],
+                     "note": "no main-road problem; dropped by the protocol"})
+        return 0
     torch.set_num_threads(1)
     costs = {}
     X = tensors(d, "main", "cpu")

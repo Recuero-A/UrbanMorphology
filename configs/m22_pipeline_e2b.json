@@ -1,0 +1,11 @@
+{
+ "note": "M22 E2b (exploratory, post hoc, docs/M22_LOG.md 'E2b'): learned main-road cost without the hand rule. Reads outputs/m22/e2 (towns.json, prep) read only; writes outputs/m22/e2b. Run with M22_PIPELINE=configs/m22_pipeline_e2b.json M22_RUN=outputs/m22/run_e2b, cores 8, GPU 0.",
+ "stages": [
+  {"name": "e2b_train", "script": "scripts/m22_e2b_nohand.py", "args": ["e2b_train"], "max_jobs": 4,
+   "python": "/media/sdd6/antonio_urbanmorph/venv-gpu/bin/python",
+   "env": {"E2_OUT": "outputs/m22/e2", "E2B_OUT": "outputs/m22/e2b", "E2_E1_LIST": "configs/m22_e2_e1_ids.txt", "CUDA_VISIBLE_DEVICES": "0"}},
+  {"name": "e2b_eval", "script": "scripts/m22_e2b_nohand.py", "args": ["e2b_eval"], "max_jobs": 8, "after": ["e2b_train"], "summarize": true,
+   "python": "/media/sdd6/antonio_urbanmorph/venv/bin/python",
+   "env": {"E2_OUT": "outputs/m22/e2", "E2B_OUT": "outputs/m22/e2b", "E2_E1_LIST": "configs/m22_e2_e1_ids.txt"}}
+ ]
+}

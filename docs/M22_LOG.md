@@ -454,3 +454,99 @@ Diagnosis (descriptive, after the verdict):
 * Failed eval: DUC_21096 (terrain patch too small for np.gradient); one town missing from the primary analysis.
 
 Consequences: the main-road stage uses the hand cost. The cap-unreachable share says the 12 % cap is stricter than real main roads on a 30 m DEM; this is evidence for the user-set max-slope control (real towns break 12 %) and for reporting reachability separately.
+
+
+## E2b (exploratory, post hoc, user request 5 Dec 2026): learned cost without the hand rule
+
+**Status.** Exploratory ablation asked for by the user on 5 Dec, **after** the E2 result was seen. It does not change
+E2's pre-registered verdict (inconclusive primary / failure strict; the hand cost stays) and no claim is made from it.
+Written before any E2b training. Script `scripts/m22_e2b_nohand.py` (stages `e2b_train`, `e2b_eval`), config
+`configs/m22_pipeline_e2b.json`, output `outputs/m22/e2b`. Re-uses the frozen primary town list and folds
+(`outputs/m22/e2/towns.json`, 141 towns) and the E2 prep files read-only; nothing in outputs/m22/e2 is written.
+
+**Arm "nohand".** cost(e) = step length × exp(f(e)), f = 3 tanh(h / 3) from the same CNN (same 8 cell features, same
+widths and dilations) and an edge head whose inputs are the mean embedding of the two cells plus raw edge features:
+along grade g / 0.1, (g / 0.1)² / 10, cross slope / 0.1 and the edge water flag. No factor (1 + (g/0.08)²), no water
+× 6: any slope or water penalty must be learned from the data. The head's last layer starts at zero, so training starts
+from cost = step length (plain shortest distance under the cap), not from the hand cost. Bound e^±3 (×0.05..×20; the
+hand cost at the cap is ×3.25, water ×6, both inside the range). Regulariser λ·mean(f²) now pulls toward plain length.
+Everything else as E2: the 12 % cap (a constraint of the router, kept), windows, snapping, max-margin loss (α = 0.5,
+λ = 0.01, Adam 1e-3, 12 epochs, last epoch), 5 folds × seeds 0, 1, 2 (15 models), held-out-fold evaluation, endpoint
+(share of real main-road length within 50 m, unreachable = 0), town bootstrap / sign-flip (B = 10,000, seed 0).
+
+**Comparisons (all paired by town, exploratory).** nohand − hand; nohand − straight; nohand − E2 learned (main, mean
+of 3 seeds, from outputs/m22/e2/eval); plus reachable-only. The hand and straight scores are recomputed in E2b and
+checked against E2's. Also reported: the implied grade penalty, i.e. the median learned multiplier by along-grade bin on
+dry edges of held-out towns, normalised to the 0–1 % bin, against the hand curve 1 + (g / 0.08)².
+
+**Expected reading.** The nohand − hand gap says how much the hand rule contributes beyond what data alone gives: if
+nohand ≈ hand (and its implied grade curve rises like the hand curve), the data recover the rule and the hand rule adds
+little; if nohand < hand, the prior carries information that 141 towns and this loss do not recover; if nohand >
+hand, the zero-initialised E2 correction was too close to the prior to move. nohand − straight says whether learning
+anything beats the trivial reference under this endpoint (E2: straight > hand).
+
+**E2 eval fix.** DUC_21096 failed E2 eval with "terrain patch too small for np.gradient": it has **no** main-road
+problem (prep stores a 1×1 placeholder crop). `run_eval` now writes a 0-problem record without building the graph for
+such towns. Towns with problems take the unchanged code path, so no other result changes; the protocol drops
+0-problem towns anyway, so E2's 140 towns are the complete analysed set (not 140 of 141 by failure). E2 outputs are
+not re-run or rewritten.
+
+## Hierarchical generator (E3 prep), design and protocol (5 Dec 2026)
+
+Written before any run of the new stages. PI's vision, approved by the user on 5 Dec: **main roads first** (hand-rule
+least-cost router, E2 showed learning adds nothing), then **local streets** grown by the learned model around the fixed
+main network, everything under the user controls. Development work on training towns only (M20 train-H, E1 primary
+list, M20 train-flat as frozen in `outputs/m22/e2/towns.json`); no sealed or held-out data.
+
+**Main-road stage** (`src/urbanmorph/graphs/main_roads.py`, CLI `scripts/m22_hier.py mains`).
+* Grid: the domain terrain (4 m) taken every 2nd cell (8 m), water from the domain water layer; 8-connected; an edge
+  whose along-edge grade exceeds the user's **max drive grade** (default 12 %, E2's cap) does not exist. Cost = the E2
+  hand cost len × (1 + (g / 0.08)²) × 6 on water. Exact Dijkstra (scipy).
+* Terminals (node pairs to connect): (1) the user's **start points** (default: the built-up-weighted centroid of the
+  region); (2) the user's **connect_to** points (external roads to reach; snapped to the nearest routable cell);
+  (3) **density peaks**: the density map (default GHS-BUILT-S 2020 share, smoothed over 150 m; or a user-painted map),
+  greedy non-maximum suppression, peaks ≥ 0.15 built share, ≥ 400 m apart, at most max(2, round(3 × built-up km²)), ≤ 12.
+* Connection: Steiner tree by the shortest-path heuristic (Takahashi & Matsuyama 1980): the network starts at the
+  first start point; repeatedly a multi-source Dijkstra from every network cell finds the cheapest terminal and its
+  path is added (so roads merge into a shared trunk instead of running in parallel). Then **loops**: terminal pairs
+  whose cost along the network exceeds 1.6 × their direct least cost get the direct route, best ratio first, at most
+  max(1, terminals // 3); a loop is re-checked after each addition. Terminals that no route reaches under the grade
+  cap are dropped and reported (unreachable count is part of the output, never hidden).
+* Output: polylines simplified at 6 m, a RoadGraph of class 1 (mid; connect_to routes class 0), crop metres.
+
+**Local-street stage: is retraining needed? Not first.** The base generator (TNg_s0, M19 A0 sampler: NA-SMC 4
+particles, J potentials) already supports a pre-drawn graph: `GenState.add_given` (M10 / M16 KAIST anchors) puts the
+given edges on the canvas the model reads at every step (time −1), never opens their nodes, and a street that reaches a
+given node queues it so growth continues from the backbone. The model was trained on whole vehicular networks drawn
+step by step, so a drawn main network is a partial graph of the kind it sees in training. Conditioning therefore
+starts **without training**: anchor = the main network; the class head is masked to class 2 (local) — classes 0–1 are
+never generated (mains are given only: removes E0's class flicker and duplicate parallel mains) and class 3 is masked
+(E0: the free pedestrian class is a collapse lever; the real local layer is vehicular OSM classes only, footway /
+steps excluded, so class 3 has almost no support in the data, 0.3 %). Dead-end penalty kept (E0's "class masked" arm
+was the closest to real; dropping both gave 41 junctions/km² vs real 67).
+**Retraining is triggered only if** the no-training conditioning fails the E3 reading below on local streets
+(junctions/km² or dead-end share outside the real towns' interquartile range on a majority of smoke towns, or
+streets re-running along given mains). Then: data = train-H + E1 primary + flat towns of `outputs/m22/e2/towns.json`
+(the frozen E2 set; same folds), input = real main roads (classes 0–1, drawn first, time −1) + terrain, target = real
+local streets (class 2) step by step; fine-tune TNg_s0 with the main layer as the given prefix; folds as E2.
+
+**Controls and the guarantee pass** (after the local stage): every local edge's grade is measured on the 4 m domain
+terrain (8 m samples, max over the edge); an edge above **max drive grade** becomes a path (class 3) if **stairs
+allowed** and its grade ≤ **max path grade**, else it is removed; with **guarantee drivable**, drivable components not
+connected to the main network are removed. Region = the 2,048 m crop (E0's rule) or a user polygon.
+
+**E3 evaluation (planned, fixed now).** Unit = town; towns = the 26 train-H towns' E0 crops and a fixed sample of E1
+primary towns (first 24 in sha256 order), seeds 1–2; no sealed data.
+* Control satisfaction, per control, share of runs (and of length) that satisfy it: drivable edges ≤ max drive grade
+  (target 100 % after the pass), paths ≤ max path grade, no stairs when not allowed, every drivable edge connected to
+  the mains when guaranteed, every start point and reachable connect_to on the network, unreachable terminals reported;
+  density following: Spearman between the painted density and generated street km per 250 m cell.
+  Tested at max drive grade 8 / 12 / 16 %.
+* Realism vs the real towns on the same crop (E0 measures and code): junctions/km², dead-end link share, street
+  km/km², block area median (polygons of the planar network ≥ 100 m²), street-grade distribution (8 m samples;
+  share above 12 % and 20 %), main-road share of length; compared with E0's arms (full A0 187 junctions/km², 66 %
+  pedestrian type; class masked 89; real 67).
+* **Success** (fixed in advance): drive-grade and connectivity satisfaction 100 % of runs; median junctions/km² and
+  dead-end share inside the real towns' interquartile range; median |generated − real| junctions/km² smaller than
+  E0's class-masked arm. **Failure**: any guaranteed control below 100 %, or junctions/km² farther from real than E0's
+  full A0. Otherwise inconclusive. Descriptive development numbers; no paper claim from training towns.
