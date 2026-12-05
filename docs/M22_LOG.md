@@ -550,3 +550,38 @@ primary towns (first 24 in sha256 order), seeds 1–2; no sealed data.
   dead-end share inside the real towns' interquartile range; median |generated − real| junctions/km² smaller than
   E0's class-masked arm. **Failure**: any guaranteed control below 100 %, or junctions/km² farther from real than E0's
   full A0. Otherwise inconclusive. Descriptive development numbers; no paper claim from training towns.
+
+## Hierarchical generator (E3 prep), smoke test and design changes (5 Dec 2026)
+
+(The design section above was committed inside 496354a, the E2b commit of the other agent, which picked up the file.)
+Smoke test on train-H UC_3370 and UC_1376, seed 1, max drive grade 12 %, stairs allowed (max path grade 35 %),
+guarantee drivable, connect_to = points where the real main roads cross the crop border. Code: `src/urbanmorph/graphs/
+main_roads.py`, `scripts/m22_hier.py`; outputs `outputs/m22/hier/smoke_v5/` (results, hier_runs.csv, 3:2 figures).
+Development smoke only, two towns, no reading of success or failure.
+
+Design changes made during the smoke test, before any E3 run (reasons):
+* terminals snap only into the **largest grade-capped component** of the grid (UC_1376: the start point fell on an
+  isolated patch and the network reached 1 of 14 terminals; after the change 14 / 14);
+* **grade-capped connectors** added to the guarantee pass (the learned local streets formed 20+ components that never
+  touched the mains; with guarantee drivable, most were deleted): after the steep pass, each drivable component
+  ≥ 80 m long is joined to the main network by its least-cost route under the cap if that route is ≤ 150 m; the rest
+  are removed;
+* the grade check uses the router's 8 m terrain (2 × 2 means of the 4 m GLO-30 crop), max over 8 m sub-steps per edge.
+
+| Town | Mains km | Terminals reached | Connectors joined | Junctions/km² gen / real | Street km/km² gen / real | Dead-end share gen / real |
+|---|---|---|---|---|---|---|
+| UC_3370 | 10.6 | 12 / 12 (1 loop) | 50 of 131 components, 2.6 km | 87 / 232 | 13.3 / 25.0 | 0.29 / 0.13 |
+| UC_1376 | 8.2 | 14 / 14 (0 loops) | 50 of 229 components, 2.4 km | 170 / 49 | 14.2 / 11.3 | 0.22 / 0.21 |
+
+Problems seen (open):
+* the grade measure is noisy: on it **41–42 % of the real street length** of these two hill towns is above 12 %, and
+  routed mains (74 and 20 edges) and connectors (22 and 13 edges) exceed the cap after polyline simplification and
+  bilinear sampling, so "drivable ≤ max grade" is not yet 100 %; the E3 control check needs a measure on which the
+  router's own output passes by construction (e.g. cell-centre grades of the routed chain), fixed before E3;
+* the steep pass turns 17–19 % of local length into paths (real data has almost none), which fragments the drivable
+  streets (131 and 229 components before connectors);
+* routed mains are wiggly (cell staircase + switchbacks on a noisy 30 m-derived DEM) and on UC_3370 climb into the
+  hills from a start point at the built-up centroid; real mains follow the coast;
+* junction density misses in both directions (under on dense UC_3370, over on UC_1376).
+**Training:** not started. The no-training conditioning runs and the trigger in the design is read on E3, not on two
+smoke towns.

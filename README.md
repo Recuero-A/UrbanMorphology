@@ -107,6 +107,7 @@ stairs_allowed, guarantee_drivable, seed)`.
 | E0 | Why the whole-town generator labels most streets pedestrian-type | Done: the dead-end penalty and the free pedestrian class; no arm gives a usable street layer ([log](docs/M22_LOG.md)) |
 | E1 | More training towns (same seeded walk as M20) | Done: 5,000 candidates, 168 accepted results; strict rule stops at 26 + 25 E1 towns (East Asia cannot supply its next town), amendment B (post hoc) gives 26 + 94 E1 towns; 0 excluded by map completeness |
 | E2 | Learned main-road cost vs hand cost | Done 4 Dec. Negative: primary (140 towns) learned − hand = −0.004, 95 % CI [−0.009, +0.001], inconclusive; strict (60 towns) −0.007 [−0.014, −0.001], failure. Learned routes are 99.8 % identical to hand routes. Hand cost is kept; no claim of learned main roads |
+| E3 prep | Hierarchical generator: main roads routed first (hand cost, Steiner tree + loops over start points, connect_to and density peaks), local streets by the base generator around the fixed mains (classes 0, 1, 3 masked, no training), guarantee pass with grade-capped connectors (`scripts/m22_hier.py`) | Design and E3 protocol in the log; smoke test on 2 train-H towns runs end to end; no training needed so far |
 | E3 | Density control and its window (192–512 m) | Planned |
 | E4 | Automatic realism test (always density-matched) | Planned |
 | E5 | Model size | Planned |
@@ -136,7 +137,8 @@ stairs_allowed, guarantee_drivable, seed)`.
 * the amended walk's density × slope cells are thin: no band-B cell and only one flat cell reaches 15 towns;
 * only vehicular streets are in the data, so footway alleys and stairs are not learned from real towns;
 * 30 m terrain smooths street grades, and the street–terrain alignment check had no power per town at that resolution;
-* some rules were written after inspecting training maps (disclosed in the log).
+* some rules were written after inspecting training maps (disclosed in the log);
+* hierarchical generator (smoke test, 2 towns): the grade check on 30 m-derived terrain is noisy (41 % of real street length reads above 12 %), routed mains and connectors still exceed the cap on it after simplification, the steep pass turns ~18 % of local streets into paths, routed mains are wiggly, and junction density misses in both directions.
 
 ## Generated towns
 
