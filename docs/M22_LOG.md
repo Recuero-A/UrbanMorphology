@@ -433,3 +433,24 @@ refuses a different list. Both verdicts are reported; if they disagree, the pape
 
 Cells with ≥ 15 towns (cell-level claims allowed): low-A, mid-A, high-A, high-flat. All band-B cells and low/mid-flat
 are descriptive only.
+
+
+## E2 result (5 Dec 2026)
+
+Verdicts by the pre-registered rule (95 % town-bootstrap interval of learned − hand, share of real main-road length within 50 m):
+
+| List | Towns | Straight line | Hand | Learned (mean of 3 seeds) | Learned − hand [95 % CI] | Verdict |
+|---|---|---|---|---|---|---|
+| Primary (amendment B) | 140 | 0.606 | 0.590 | 0.586 | −0.004 [−0.009, +0.001], p = 0.12 | inconclusive |
+| Strict (sensitivity) | 60 | 0.613 | 0.611 | — | −0.007 [−0.014, −0.001], p = 0.04 | failure |
+
+Both lists agree in sign, so amendment B did not change the conclusion. The hand cost stays; no "learned main roads" claim.
+
+Diagnosis (descriptive, after the verdict):
+* the learned cost barely moved from the hand cost: on 6 held-out towns, learned-seed-0 routes overlap hand routes 99.8 % at 50 m; seed-to-seed overlap is 98-99 % (figure outputs/m22/e2/e2_seeds.jpg, numbers e2_seed_agreement.json, script scripts/m22_e2_seedlook.py);
+* 18 % of real main-road length is steeper than the 12 % cap on the 30 m DEM, so no route exists and the problem scores 0 for every cost, but not for the straight line; on reachable problems hand 0.682 vs straight 0.614;
+* problems are short (median 556 m) and the 50 m tolerance is generous, so straight lines already score 0.81 on problems under 800 m;
+* flat towns: straight 0.85 vs hand 0.78.
+* Failed eval: DUC_21096 (terrain patch too small for np.gradient); one town missing from the primary analysis.
+
+Consequences: the main-road stage uses the hand cost. The cap-unreachable share says the 12 % cap is stricter than real main roads on a 30 m DEM; this is evidence for the user-set max-slope control (real towns break 12 %) and for reporting reachability separately.

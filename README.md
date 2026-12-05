@@ -106,7 +106,7 @@ stairs_allowed, guarantee_drivable, seed)`.
 |---|---|---|
 | E0 | Why the whole-town generator labels most streets pedestrian-type | Done: the dead-end penalty and the free pedestrian class; no arm gives a usable street layer ([log](docs/M22_LOG.md)) |
 | E1 | More training towns (same seeded walk as M20) | Done: 5,000 candidates, 168 accepted results; strict rule stops at 26 + 25 E1 towns (East Asia cannot supply its next town), amendment B (post hoc) gives 26 + 94 E1 towns; 0 excluded by map completeness |
-| E2 | Learned main-road cost vs hand cost | Running on the server: primary list (amendment B, 141 towns) and strict-rule sensitivity list (61 towns) |
+| E2 | Learned main-road cost vs hand cost | Done 4 Dec. Negative: primary (140 towns) learned − hand = −0.004, 95 % CI [−0.009, +0.001], inconclusive; strict (60 towns) −0.007 [−0.014, −0.001], failure. Learned routes are 99.8 % identical to hand routes. Hand cost is kept; no claim of learned main roads |
 | E3 | Density control and its window (192–512 m) | Planned |
 | E4 | Automatic realism test (always density-matched) | Planned |
 | E5 | Model size | Planned |
@@ -131,6 +131,8 @@ stairs_allowed, guarantee_drivable, seed)`.
 **Known weaknesses (to be stated in the paper):**
 * two countries (Brazil, Italy) make up 34 % of the 94 E1 towns of the primary list, and East Asia is nearly missing (4 E1 towns, all before the strict stop): its OSM mapping is incomplete, so its stratum ran out of usable candidates and stopped the strict walk;
 * the rotation rule was amended after seeing the walk's outcome (amendment B); E2 is reported on both the amended and the strict list;
+* E2 was negative: the learned cost barely moved from the hand cost. 18 % of real main-road length is steeper than the 12 % cap on the 30 m DEM and cannot be routed at all; on reachable roads the hand cost beats a straight line (0.68 vs 0.61), on all roads it does not (0.59 vs 0.61);
+* one E2 eval town (DUC_21096) failed (terrain patch too small for a gradient) and is missing from the primary analysis;
 * the amended walk's density × slope cells are thin: no band-B cell and only one flat cell reaches 15 towns;
 * only vehicular streets are in the data, so footway alleys and stairs are not learned from real towns;
 * 30 m terrain smooths street grades, and the street–terrain alignment check had no power per town at that resolution;
