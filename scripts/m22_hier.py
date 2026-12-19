@@ -8,8 +8,12 @@ Design and the planned E3 evaluation: docs/M22_LOG.md, "Hierarchical generator (
                graph (GenState.add_given: drawn on the canvas at time -1, growth continues from them) and the class
                head masked to class 2 (classes 0-1 are never generated: mains are given only; class 3 masked, E0).
                No training.
-    3. pass    a local edge steeper than max drive grade -> path (class 3) if stairs allowed and <= max path grade,
-               else removed; with guarantee drivable, drivable components not touching the mains are removed.
+    3. pass    (v2) a local edge steeper than max drive grade is rerouted under the cap between its ends if possible;
+               else a path (class 3) only if stairs are allowed (and <= max path grade); else removed. Then
+               grade-capped connectors (<= 250 m), minimum piece length 150 m, the connectivity guarantee, and the hard
+               final validator (every drivable edge on the declared measure, main_roads.seg_grades).
+    v2 (19 Dec 2026): the local stage is guided (built-up density at the candidate end, drive-grade penalty, more STOP
+    weight off the built-up area); see docs/M22_LOG.md "Hierarchical generator v2 fixes".
 
 Domain = E0's 2,048 m crop of a training town (scripts/m22_e0_diagnosis.py crop rule). Smoke / development only:
 train towns (guarded by m20_trainh_a0.guard for train-H, or the frozen E2 town list); nothing sealed is read.
@@ -125,6 +129,56 @@ def border_crossings(real, ox, oy):
 
 
 # ---------------------------------------------------------------- the local stage
+GUIDE = dict(k_dens=1.0, eps=0.1, ref=0.5, k_steep=6.0, k_stop=1.5, stop_ref=0.15, max_add=0.0, renorm=1,
+             k_crowd=1.0, crowd_m=35.0, crowd_free=2)
+GUIDE.update(json.loads(os.environ.get("HIER_GUIDE", "{}")))
+
+
+class Guide:
+    """v2 guidance of the learned local stage (no retraining): a candidate continuation u -> q gets
+    + min(max_add, k_dens * log((d(q) + eps) / (ref + eps))) (d = smoothed built share), - k_steep if its declared grade
+    exceeds the cap, - k_crowd per existing node beyond crowd_free within crowd_m of the end point; with renorm these terms only redistribute weight among the candidates (their log-sum is kept, so
+    they do not change the continue-vs-STOP balance); STOP gets + k_stop * (1 - min(1, d(u) / stop_ref)). Set self.guide = {"z": z8, "dens": d, "cap": cap}."""
+
+    def _d(self, p):
+        from scipy import ndimage
+        g = self.guide
+        H = g["dens"].shape[0]
+        p = np.atleast_2d(p)
+        return ndimage.map_coordinates(g["dens"], [(H * 8.0 - p[:, 1]) / 8.0 - 0.5, p[:, 0] / 8.0 - 0.5], order=1,
+                                       mode="nearest")
+
+    def candidates(self, i, s, u, hd, prop, b):
+        from urbanmorph.graphs.main_roads import seg_grades
+        out = super().candidates(i, s, u, hd, prop, b)
+        g = getattr(self, "guide", None)
+        if g is None or not len(out):
+            return out
+        a = np.asarray(s.nodes[u], float)
+        live = [c for c in out if np.isfinite(c["lw"]) and c["o"]["kind"] != "dropped"]
+        if live:
+            Q = np.array([np.asarray(c["o"]["q"], float) for c in live])
+            gr = seg_grades(g["z"], np.repeat(a[None], len(Q), 0), Q)
+            d = self._d(Q)
+            lw0 = np.array([c["lw"] for c in live])
+            add = np.minimum(GUIDE["max_add"], GUIDE["k_dens"] * np.log((d + GUIDE["eps"]) / (GUIDE["ref"] + GUIDE["eps"])))
+            add = add - GUIDE["k_steep"] * (gr > g["cap"])
+            if GUIDE["k_crowd"]:                     # crowding: existing nodes near the end point (tangled meshes)
+                Nn = s.nodes[:s.n]
+                for j, c in enumerate(live):
+                    v = c["o"].get("v", -1)
+                    cnt = int((np.hypot(*(Nn - Q[j]).T) < GUIDE["crowd_m"]).sum()) - (v >= 0)
+                    add[j] -= GUIDE["k_crowd"] * max(0, cnt - GUIDE["crowd_free"])
+            if GUIDE.get("renorm", 1):              # redistribute among candidates only: continue-vs-STOP mass kept
+                m0, m1 = lw0.max(), (lw0 + add).max()
+                add = add + (m0 + np.log(np.exp(lw0 - m0).sum())) - (m1 + np.log(np.exp(lw0 + add - m1).sum()))
+            for c, a_ in zip(live, add):
+                c["lw"] += float(a_)
+        du = float(self._d(a)[0])
+        out.stop_lw = getattr(out, "stop_lw", 0.0) + GUIDE["k_stop"] * (1 - min(1.0, du / GUIDE["stop_ref"]))
+        return out
+
+
 class MaskClasses:
     """Class head restricted: the classes in LOCAL_MASK get logit -inf at every decoded step."""
 
@@ -135,7 +189,7 @@ class MaskClasses:
         return stop_logit, mix, h, cl, sl
 
 
-def local_sampler(sid, seed, dom, anchor):
+def local_sampler(sid, seed, dom, anchor, guide=None):
     import torch
     torch.set_num_threads(1)
     import m20_devlook as DL
@@ -151,80 +205,135 @@ def local_sampler(sid, seed, dom, anchor):
     model, names, norm, _ = load_backbone(DL.BB, "cpu")
     over = DL.a0_params("none")
     cfg = net_preset(m.preset, **{**m.overrides, **over})
-    S_ = type("S_", (DL.RoundLog, MaskClasses, Arm, AnchoredGlobalNet), {})
+    S_ = type("S_", (DL.RoundLog, Guide, MaskClasses, Arm, AnchoredGlobalNet), {})
     sm = S_(model, {**dom, "site": f"{sid}_{DL.METHOD}_hier"}, E0CROP, names, norm, pots, cfg)
     sm._arm_init("A0", seed)
     sm.anchor = anchor
     sm.voc_log = None
+    sm.guide = guide
     return sm
 
 
 # ---------------------------------------------------------------- the guarantee pass
-def edge_grades(nodes, edges, dom):
-    """Max |dz|/ds over 8 m sub-steps of each edge, bilinear on the router's 8 m terrain (2 x 2 means of the 4 m crop
-    terrain over [0, L]): the control is checked on the same terrain the main-road router caps. (On the raw 4 m
-    terrain, 42-44 % of the REAL street length of the smoke towns is above 12 %: GLO-30 noise, so not used.)"""
-    from scipy import ndimage
-    z = dom["z8"] if isinstance(dom, dict) and "z8" in dom else dom
-    out = np.zeros(len(edges))
-    for k, (a, b) in enumerate(edges):
-        P, Q = nodes[a], nodes[b]
-        ln = float(np.hypot(*(Q - P)))
-        if ln < 1:
-            continue
-        n = max(1, int(np.ceil(ln / 8)))
-        t = np.linspace(0, 1, n + 1)
-        X = P[0] + t * (Q[0] - P[0])
-        Y = P[1] + t * (Q[1] - P[1])
-        r = (E0CROP - Y) / 8 - 0.5
-        c = X / 8 - 0.5
-        zz = ndimage.map_coordinates(z, [r, c], order=1, mode="nearest")
-        out[k] = float(np.max(np.abs(np.diff(zz))) / (ln / n))
-    return out
+def edge_grades(nodes, edges, z8):
+    """Declared grade measure (main_roads.seg_grades: 8 m terrain, bilinear, max over 1 m sub-steps)."""
+    from urbanmorph.graphs.main_roads import validate
+    return validate(nodes, edges, z8["z8"] if isinstance(z8, dict) else z8, None)
 
 
-def guarantee(nodes, edges, cls, given_mask, dom, max_drive, max_path, stairs, guarantee_drivable, z8, w8):
-    """Steep pass, then grade-capped connectors (drivable streets only), then the connectivity guarantee.
-    Returns (nodes, edges, cls, grades, report). given_mask: edges of the main network (never changed)."""
-    from urbanmorph.graphs.main_roads import connect_components
+def components(nodes, edges):
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import connected_components
-    g = edge_grades(nodes, edges, dom)
+    n = len(nodes)
+    if not len(edges):
+        return np.zeros(n, int), 0
+    _, lab = connected_components(coo_matrix((np.ones(len(edges)), (edges[:, 0], edges[:, 1])), shape=(n, n)),
+                                  directed=False)
+    return lab, len(np.unique(lab[edges.ravel()]))
+
+
+def guarantee(nodes, edges, cls, given_mask, max_drive, max_path, stairs, guarantee_drivable, z8, w8):
+    """v2 pass: steep dead-end tips removed; other steep local edges rerouted under the cap (detour <= 4 x length + 100 m) /
+    path only if stairs allowed, no reroute and the edge is needed for connectivity / else removed;
+    grade-capped connectors; minimum piece length; connectivity guarantee; hard final validator.
+    Returns (nodes, edges, cls, grades, report). given_mask: edges of the main network (never changed)."""
+    from urbanmorph.graphs.main_roads import Router, capped_route, connect_components, validate
+    R = Router(z8, w8, max_drive)
+    nodes = np.asarray(nodes, float)
+    g = validate(nodes, edges, z8, None)
     cls = cls.copy()
+    steep = (~given_mask) & (g > max_drive)
+    rep = {"local_edges": int((~given_mask).sum()), "local_km": float(np.hypot(*(nodes[edges[~given_mask, 0]] - nodes[edges[~given_mask, 1]]).T).sum() / 1000),
+           "steep_local": int(steep.sum()), "rerouted": 0, "to_path": 0, "removed_steep": 0}
     keep = np.ones(len(edges), bool)
-    steep = (~given_mask) & (g > max_drive + 1e-9)
-    to_path = steep & stairs & (g <= max_path + 1e-9)
-    cls[to_path] = 3
-    keep[steep & ~to_path] = False
-    rep = {"local_edges": int((~given_mask).sum()), "steep_local": int(steep.sum()), "to_path": int(to_path.sum()),
-           "removed_steep": int((steep & ~to_path).sum())}
-    edges, cls, g, given_mask = edges[keep], cls[keep], g[keep], given_mask[keep]
-    drv0 = cls != 3
+    new_nodes, new_edges = [], []
     n0 = len(nodes)
-    nodes, Ed, Cd, conn = connect_components(nodes, edges[drv0], cls[drv0], z8, w8, max_drive)
+    deg = np.bincount(edges.ravel(), minlength=len(nodes))
+    rep["removed_steep_tip"] = 0
+    cand_path = []
+    for k in np.flatnonzero(steep):
+        a, b = edges[k]
+        keep[k] = False
+        if min(deg[a], deg[b]) == 1:                    # a steep dead-end tip leads nowhere: removed, not a stair
+            rep["removed_steep_tip"] += 1
+            continue
+        ln = float(np.hypot(*(nodes[a] - nodes[b])))
+        poly = capped_route(R, nodes[a], nodes[b], 4 * ln + 100)
+        if poly is not None:
+            ids = [int(a)]
+            for p in poly[1:-1]:
+                ids.append(n0 + len(new_nodes))
+                new_nodes.append(p)
+            ids.append(int(b))
+            new_edges += [(x, y) for x, y in zip(ids[:-1], ids[1:]) if x != y]
+            rep["rerouted"] += 1
+        elif stairs and g[k] <= max_path:
+            cand_path.append(k)
+        else:
+            rep["removed_steep"] += 1
+    # a stair only where it is needed: a non-reroutable steep edge whose ends stay connected without it is dropped
+    if cand_path:
+        Nx = np.vstack([nodes, np.array(new_nodes)]) if new_nodes else nodes
+        Ex = np.vstack([edges[keep], np.array(new_edges, int)]) if new_edges else edges[keep]
+        lab, _ = components(Nx, Ex)
+        for k in cand_path:
+            a, b = edges[k]
+            if lab[a] == lab[b]:
+                rep["removed_steep"] += 1
+            else:
+                keep[k] = True
+                cls[k] = 3
+                rep["to_path"] += 1
+    if new_nodes:
+        nodes = np.vstack([nodes, np.array(new_nodes)])
+    edges, cls, given_mask = edges[keep], cls[keep], given_mask[keep]
+    if new_edges:
+        edges = np.vstack([edges, np.array(new_edges, int)])
+        cls = np.r_[cls, np.full(len(new_edges), 2)]
+        given_mask = np.r_[given_mask, np.zeros(len(new_edges), bool)]
+    rep["path_km"] = float(np.hypot(*(nodes[edges[cls == 3, 0]] - nodes[edges[cls == 3, 1]]).T).sum() / 1000)
+    drv0 = cls != 3
+    nodes, Ed, Cd, conn = connect_components(nodes, edges[drv0], cls[drv0], R)
     k = len(Ed) - int(drv0.sum())
     if k:
-        Enew = Ed[-k:]
-        edges = np.vstack([edges, Enew])
+        edges = np.vstack([edges, Ed[-k:]])
         cls = np.r_[cls, np.full(k, 2)]
         given_mask = np.r_[given_mask, np.zeros(k, bool)]
-        dom_g = edge_grades(nodes, Enew, dom)
-        g = np.r_[g, dom_g]
     rep["connectors"] = conn
     keep = np.ones(len(edges), bool)
     if guarantee_drivable:
-        drv = keep & (cls != 3)
-        E = edges[drv]
-        n = len(nodes)
-        A = coo_matrix((np.ones(len(E)), (E[:, 0], E[:, 1])), shape=(n, n))
-        _, lab = connected_components(A, directed=False)
+        drv = cls != 3
+        lab, _ = components(nodes, edges[drv])
         main_lab = set(lab[edges[given_mask].ravel()].tolist())
         off = drv & ~np.isin(lab[edges[:, 0]], list(main_lab))
         keep[off] = False
         rep["removed_disconnected"] = int(off.sum())
-    rep["mains_steeper_than_cap_on_8m"] = int((given_mask & (g > max_drive + 1e-9)).sum())
-    rep["connectors_steeper_than_cap_on_8m"] = int((g[len(g) - k:] > max_drive + 1e-9).sum()) if k else 0
-    return nodes, edges[keep], cls[keep], g[keep], rep
+    edges, cls, given_mask = edges[keep], cls[keep], given_mask[keep]
+    # paths left without any drivable street at either end are removed (stairs join streets)
+    if (cls == 3).any():
+        dn = np.zeros(len(nodes), bool)
+        dn[edges[cls != 3].ravel()] = True
+        lab, _ = components(nodes, edges)
+        ok_lab = set(lab[np.flatnonzero(dn)].tolist())
+        orphan = (cls == 3) & ~np.isin(lab[edges[:, 0]], list(ok_lab))
+        rep["removed_orphan_paths"] = int(orphan.sum())
+        edges, cls, given_mask = edges[~orphan], cls[~orphan], given_mask[~orphan]
+    # hard final validator on the declared measure
+    g = validate(nodes, edges, z8, None)
+    drv = cls != 3
+    bad = drv & (g > max_drive)
+    rep["validator_failing_mains"] = int((bad & given_mask).sum())
+    rep["validator_removed_local"] = int((bad & ~given_mask).sum())
+    keep = ~(bad & ~given_mask)
+    edges, cls, g, given_mask = edges[keep], cls[keep], g[keep], given_mask[keep]
+    drv = cls != 3
+    L = np.hypot(*(nodes[edges[:, 0]] - nodes[edges[:, 1]]).T)
+    rep["drivable_compliance_edges"] = float(np.mean(g[drv] <= max_drive)) if drv.any() else 1.0
+    rep["drivable_compliance_length"] = float((L[drv] * (g[drv] <= max_drive)).sum() / max(L[drv].sum(), 1e-9))
+    rep["drivable_max_grade"] = float(g[drv].max()) if drv.any() else 0.0
+    rep["path_share_length"] = float(L[~drv].sum() / max(L.sum(), 1e-9))
+    rep["drivable_pieces"] = components(nodes, edges[drv])[1]
+    return nodes, edges, cls, g, rep
 
 
 # ---------------------------------------------------------------- one job
@@ -255,8 +364,15 @@ def run(job):
     P = MainParams(max_drive_grade=gp / 100)
     mr = route_mains(z8, w8, dens=dens, connect_to=ct, params=P)
     anchor = to_road_graph(mr, E0CROP)
+    from urbanmorph.graphs.main_roads import validate
+    mg = validate(anchor.nodes, anchor.edges, z8, None)
+    if (mg > P.max_drive_grade).any():
+        raise SystemExit(f"{job}: validator: {(mg > P.max_drive_grade).sum()} main edges over the cap (max {mg.max():.4f})")
     t1 = time.time()
-    sm = local_sampler(sid, seed, dom, anchor)
+    from scipy import ndimage
+    dsm = ndimage.gaussian_filter(dens.astype(float), 100 / 8.0, mode="nearest")
+    guide = None if os.environ.get("HIER_NO_GUIDE") else {"z": z8, "dens": dsm, "cap": gp / 100}
+    sm = local_sampler(sid, seed, dom, anchor, guide)
     cap = int(os.environ["HIER_ROUND_CAP"]) if os.environ.get("HIER_ROUND_CAP") else None
     gs = sm.run(seed, cap) if cap is not None else sm.run(seed)
     t2 = time.time()
@@ -266,7 +382,7 @@ def run(job):
     Cg = np.asarray(gj["cls"], int)
     given = np.isin(Cg, (0, 1))          # classes 0-1 are masked in the local stage: every such edge is a given main
     stairs, max_path = True, 0.35
-    N, E2_, C2, g2, rep = guarantee(N, Eg, Cg, given, z8, gp / 100, max_path, stairs, True, z8, w8)
+    N, E2_, C2, g2, rep = guarantee(N, Eg, Cg, given, gp / 100, max_path, stairs, True, z8, w8)
     conn = rep.pop("connectors")
     F = Field(real["terrain32"])
     C, land = E0.unit_C(real, ox, oy), E0.land_km2(F, ox, oy)
@@ -280,9 +396,11 @@ def run(job):
            "mains": {**mr.info, "terminals_xy": mr.terminals.tolist(), "kinds": mr.kinds, "reached": mr.reached.tolist(),
                      "lines": [l.tolist() for l in mr.lines], "classes": mr.classes},
            "local_mask": list(LOCAL_MASK), "pass": rep, "connectors": conn,
-           "controls": {"drivable_edges_over_cap": int(((g2 > gp / 100 + 1e-9) & drv & ~np.isin(C2, (0, 1))).sum()),
-                        "mains_over_cap_on_8m": rep["mains_steeper_than_cap_on_8m"],
-                        "paths_over_max_path": int(((g2 > max_path + 1e-9) & ~drv).sum())},
+           "controls": {"drivable_edges_over_cap": int(((g2 > gp / 100) & drv).sum()),
+                        "mains_over_cap": int(((g2 > gp / 100) & np.isin(C2, (0, 1))).sum()),
+                        "paths_over_max_path": int(((g2 > max_path) & ~drv).sum()),
+                        "grade_measure": "8 m terrain (2x2 mean of 4 m), bilinear, max over 1 m sub-steps"},
+           "guide": GUIDE if guide is not None else None,
            "gen": gen, "real": rm,
            "graph": {"nodes": N.tolist(), "edges": E2_.tolist(), "cls": C2.tolist()},
            "grade_share_over_12": float(np.mean(g2 > 0.12)) if len(g2) else None,
@@ -296,6 +414,9 @@ def run(job):
     rg = edge_grades(RN, RE[inb], z8)
     rl = np.hypot(*(RN[RE[inb, 0]] - RN[RE[inb, 1]]).T)
     rec["real_length_share_over_cap_same_measure"] = float((rl * (rg > gp / 100)).sum() / rl.sum()) if rl.sum() else None
+    rc = np.asarray(gr.edge_class, int)[inb]
+    rec["real_path_share_length"] = float(rl[rc == 3].sum() / rl.sum()) if rl.sum() else None
+    rec["real_pieces"] = components(RN, RE[inb])[1]
     put_jgz(f, rec)
     print(job, f"{rec['seconds']:.0f} s; mains {mr.info['km']:.1f} km, terminals {mr.info['reached']}/{mr.info['terminals']},"
           f" loops {mr.n_loops}; connectors {conn}; gen junctions/km2 {gen.get('junctions_per_km2', 0):.0f} (real {rm['junctions_per_km2']:.0f}),"
@@ -311,8 +432,9 @@ def summarize():
         r = json.loads(gzip.decompress(f.read_bytes()))
         row = {"job": r["job"], "town": r["town"], "seed": r["seed"], "max_drive_grade": r["max_drive_grade"],
                "mains_km": r["mains"]["km"], "terminals": r["mains"]["terminals"], "unreachable": r["mains"]["unreachable"],
-               "loops": r["mains"]["loops"], **{f"ctl_{k}": v for k, v in r["controls"].items()},
-               **{f"pass_{k}": v for k, v in r["pass"].items()}, "round_cap": r["round_cap"], "seconds": r["seconds"]}
+               "loops": r["mains"]["loops"], **{f"ctl_{k}": v for k, v in r["controls"].items() if k != "grade_measure"},
+               **{f"pass_{k}": v for k, v in r["pass"].items()}, "real_path_share_length": r.get("real_path_share_length"),
+               "real_pieces": r.get("real_pieces"), "real_over_cap_same_measure": r.get("real_length_share_over_cap_same_measure"), "round_cap": r["round_cap"], "seconds": r["seconds"]}
         for k in ("junctions_per_km2", "dead_end_link_share", "km_per_km2", "share_0", "share_1", "share_2", "share_3"):
             row[f"gen_{k}"], row[f"real_{k}"] = r["gen"].get(k), r["real"].get(k)
         rows.append(row)
@@ -358,7 +480,7 @@ def figure(job, out=None):
         a.set_yticks([])
     T = np.asarray(r["mains"]["terminals_xy"])
     for p, k, ok in zip(T, r["mains"]["kinds"], r["mains"]["reached"]):
-        ax[0].plot(*p, marker={"start": "*", "connect_to": "s", "peak": "o"}[k], ms=9 if k == "start" else 6,
+        ax[0].plot(*p, marker={"start": "*", "connect_to": "s", "peak": "o", "target": "o"}[k], ms=9 if k == "start" else 6,
                    mfc="#f1c40f" if ok else "white", mec="k")
     from matplotlib.lines import Line2D
     ax[0].legend(handles=[Line2D([], [], color="#c0392b", lw=2.4, label="main roads (major / mid)"),
@@ -366,12 +488,16 @@ def figure(job, out=None):
                           Line2D([], [], color="#2e8b57", lw=0.7, label="paths / stairs (over drive grade)"),
                           Line2D([], [], ls="", marker="*", mfc="#f1c40f", mec="k", label="start point"),
                           Line2D([], [], ls="", marker="s", mfc="#f1c40f", mec="k", label="connect_to"),
-                          Line2D([], [], ls="", marker="o", mfc="#f1c40f", mec="k", label="density peak")],
+                          Line2D([], [], ls="", marker="o", mfc="#f1c40f", mec="k", label="built-up target")],
                  loc="lower left", fontsize=7, framealpha=0.85)
     gm, rm = r["gen"], r["real"]
     fig.suptitle(f"{sid}, seed {r['seed']}, 2,048 m crop. Junctions/km²: generated {gm['junctions_per_km2']:.0f}, real "
                  f"{rm['junctions_per_km2']:.0f}; street km/km²: {gm['km_per_km2']:.1f} vs {rm['km_per_km2']:.1f}"
-                 + (f" (debug round cap {r['round_cap']})" if r.get("round_cap") else ""), fontsize=10)
+                 + (f" (debug round cap {r['round_cap']})" if r.get("round_cap") else "")
+                 + (f"\ndead-end share {gm['dead_end_link_share']:.2f} vs {rm['dead_end_link_share']:.2f}; drivable edges within"
+                    f" {int(r['max_drive_grade'] * 100)} % cap: {100 * r['pass']['drivable_compliance_edges']:.1f} %; path share"
+                    f" {100 * r['pass']['path_share_length']:.1f} %; drivable pieces {r['pass']['drivable_pieces']}"
+                    if "drivable_compliance_edges" in r["pass"] else ""), fontsize=10)
     fig.tight_layout()
     out = out or OUT / f"hier_{job}.png"
     fig.savefig(out, dpi=150)

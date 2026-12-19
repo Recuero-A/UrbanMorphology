@@ -624,6 +624,57 @@ Smoke test v6: the two towns + 4 more train-H towns (no sealed or held-out data)
 E3-relevant change is the one the earlier section asked to be fixed before E3: the drive-grade control is checked on
 the declared measure above (the router's own output must pass it by construction).
 
+
+## Hierarchical generator v2, smoke test v6 result (19 Dec 2026)
+
+Code: `src/urbanmorph/graphs/main_roads.py`, `scripts/m22_hier.py`. Towns: UC_3370, UC_1376 + train-H DUC_18136,
+UC_4729, UC_1478, UC_831 (m20 guard passes; nothing sealed or held out read), seeds 1–2, max drive grade 12 %, stairs
+allowed (35 %), guarantee drivable, connect_to = real main roads crossing the crop border (flagged smoke default).
+Outputs `outputs/m22/hier/smoke_v6/` (hier_runs.csv, results, 12 figures). Development smoke only, no E3 reading.
+
+Settings reached while iterating on the smoke towns (each change made after looking at figures, disclosed here):
+* guidance terms only **redistribute** weight among candidates (their log-sum is kept): without that, the steep
+  penalty made STOP win and growth collapsed (UC_3370 local 10 km instead of ~40 km);
+* final guide: k_dens 1.0 (ref 0.5, eps 0.1, never positive), k_steep 6, k_stop 1.5 (stop_ref 0.15), crowding
+  1.0 per node beyond 2 within 35 m;
+* steep pass: steep **dead-end tips** removed; reroute budget 4 × length + 100 m; a non-reroutable steep edge becomes a
+  path only if it is needed for connectivity (its ends are otherwise disconnected), else removed; paths left without a
+  drivable street are removed;
+* router 32-neighbour (16 still gave staircases on hill sides); spine targets one per 0.3 km²;
+* grade-capped connectors in passes (a joined piece extends the network); ≤ 250 m, or ≤ 600 m for pieces with
+  ≥ 500 m of street (DUC_18136: its local streets grew 110–470 m away from the mains and none joined at 250 m).
+
+Before (v5, seed 1) / after (v6, mean of seeds 1–2) vs real:
+
+| Town | Junctions/km² v5 → v6 (real) | Street km/km² v5 → v6 (real) | Dead-end share v5 → v6 (real) | Drivable within cap | Path share of length | Drivable pieces |
+|---|---|---|---|---|---|---|
+| UC_3370 | 87 → 84 (232) | 13.3 → 15.9 (25.0) | 0.29 → 0.22 (0.13) | v5 mains 74 + connectors 22 edges over → v6 100 % | ~18 % → 2.8 % (real 1.4 %) | 131 before connectors → 1 (real 7) |
+| UC_1376 | 170 → 75 (49) | 14.2 → 11.4 (11.3) | 0.22 → 0.21 (0.21) | v5 mains 20 + connectors 13 over → 100 % | ~17 % → 3.2 % (real 0 %) | 229 → 1 (real 10) |
+| DUC_18136 | – → 12 (85) | – → 4.2 (14.7) | – → 0.48 (0.13) | 100 % | 2 % (real 0 %) | 1 (real 3) |
+| UC_4729 | – → 90 (38) | – → 12.6 (10.3) | – → 0.22 (0.11) | 100 % | 3 % (real 0 %) | 1 (real 3) |
+| UC_1478 | – → 265 (98) | – → 24.7 (16.0) | – → 0.12 (0.14) | 100 % | 1.5 % (real 0 %) | 1 (real 9) |
+| UC_831 | – → 66 (25) | – → 10.3 (8.7) | – → 0.24 (0.30) | 100 % | 4 % (real 0 %) | 1 (real 10) |
+
+Grade control: 12 / 12 runs, every drivable edge (mains, connectors, local) ≤ 12 % on the declared measure (max
+0.11999); 0 main edges over the cap (the validator would fail the job). Unreachable terminals: 0 in all runs.
+On the same measure **42–49 % of the real street length** of these towns is above 12 %: the 30 m-derived terrain
+is too noisy for a 12 % cap to mean the same thing as on the ground, so the cap removes or reroutes much more than
+real streets would need (steep local edges per run 93–294).
+
+Honest reading (figures looked at one by one):
+* **better**: main roads now go through the built-up area and follow the coast on UC_3370; the drive-grade control
+  holds by construction and by measurement; path share fell from ~18 % to 1.5–6 %; one connected drivable network;
+  fewer tangled blobs; UC_1376 and UC_831 (seed 1) are close to real in km/km² and dead-end share;
+* **still poor**: junction density is off both ways (median |gen − real| 62 junctions/km²; UC_1478 2.7× over,
+  UC_4729 2.4× over, UC_3370 2.8× under, DUC_18136 collapses on seed 1: 2 junctions/km²); seed-to-seed variance is
+  large (UC_831 44 vs 87); mains still switch back on steep hill sides and are heavier than real in rural towns
+  (UC_831: real has one through road, the built-up targets give a branching network); local streets sometimes run
+  parallel to the given mains; real towns have 3–10 drivable pieces in the crop (the guarantee forces 1).
+* The built-up density does not set street density (UC_1478 is fully built up but real density is low), so the
+  no-training guidance cannot fix density by itself. **Training:** not launched. The pre-registered trigger for
+  retraining the local model conditioned on fixed mains is read on E3, not on smoke towns; on these 6 towns 4 of 6
+  have junctions/km² far outside the real range, so the trigger is likely to fire at E3.
+
 ## E2b result (exploratory; run 5 Dec, logged 19 Dec 2026)
 
 Learned cost without the hand rule (cost = step length × exp(g(features)), starting from plain distance), same folds, seeds, cap and endpoint as E2, primary list (140 towns). Paired town bootstrap, 95 % CI:

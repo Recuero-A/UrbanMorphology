@@ -108,7 +108,7 @@ stairs_allowed, guarantee_drivable, seed)`.
 | E1 | More training towns (same seeded walk as M20) | Done: 5,000 candidates, 168 accepted results; strict rule stops at 26 + 25 E1 towns (East Asia cannot supply its next town), amendment B (post hoc) gives 26 + 94 E1 towns; 0 excluded by map completeness |
 | E2 | Learned main-road cost vs hand cost | Done 4 Dec. Negative: primary (140 towns) learned − hand = −0.004, 95 % CI [−0.009, +0.001], inconclusive; strict (60 towns) −0.007 [−0.014, −0.001], failure. Learned routes are 99.8 % identical to hand routes. Hand cost is kept; no claim of learned main roads |
 | E2b (exploratory) | Learned main-road cost without the hand rule | Done (5 Dec; logged 19 Dec). Clearly worse: no-hand − hand = −0.056 [−0.071, −0.041], worse in 99 of 140 towns. It learns a much weaker slope penalty (×1.4 at 10 % vs hand ×2.4). Supports the hand rule |
-| E3 prep | Hierarchical generator: main roads routed first (hand cost, Steiner tree + loops over start points, connect_to and density peaks), local streets by the base generator around the fixed mains (classes 0, 1, 3 masked, no training), guarantee pass with grade-capped connectors (`scripts/m22_hier.py`) | Design and E3 protocol in the log; smoke test on 2 train-H towns runs end to end; no training needed so far |
+| E3 prep | Hierarchical generator: main roads routed first (hand cost × valley / coast / built-up preference, 32-neighbour grid, grade-checked smoothing, Steiner tree + loops over start points, connect_to and built-up targets), local streets by the base generator around the fixed mains (classes 0, 1, 3 masked, guided by built-up density, grade and crowding, no training), guarantee pass (reroute steep streets under the cap, stairs only where needed, grade-capped connectors, hard final grade validator) (`scripts/m22_hier.py`) | v2 smoke test (6 train-H towns × 2 seeds, 19 Dec): drivable grade within cap 100 % in 12 / 12 runs, path share 1.5–6 % (was ~18 %), one connected network; junction density still off both ways (median error 62 junctions/km²). Retraining not launched (trigger read on E3) |
 | E3 | Density control and its window (192–512 m) | Planned |
 | E4 | Automatic realism test (always density-matched) | Planned |
 | E5 | Model size | Planned |
@@ -128,6 +128,8 @@ stairs_allowed, guarantee_drivable, seed)`.
 | Slope descriptions | Street grade sampled every 10 m (no up/down cancelling), slope inside the street envelope: **reporting and grouping only**, never a filter, input or road | 4 Dec |
 | Density coverage | Counts per density × slope cell before E3; no claim for a cell with < 15 towns (primary set: only low/mid/high density × band A and high density × flat reach 15) | 3 Dec |
 | OSM source | Overpass (pin 2026-11-27) until 3 Dec, then Geofabrik extracts (8 / 8 towns identical in the equivalence check); snapshot date recorded per town | 3 Dec |
+| Main-road inputs | Main roads use terrain, water and GHSL built-up only; the one use of real streets is the smoke-only connect_to (real main roads crossing the crop border), flagged in every record | 5 Dec |
+| Grade measure | One declared measure for every drive-grade check: 8 m terrain (2 × 2 mean of 4 m), bilinear, max over 1 m sub-steps; a main edge over the cap fails the job | 19 Dec |
 | Sealed data | Nothing in M22 reads hold-H, study-H, dev-H P2, the M12 test split or the M15 / M17 held-out metros | 2 Dec |
 
 **Known weaknesses (to be stated in the paper):**
@@ -139,7 +141,7 @@ stairs_allowed, guarantee_drivable, seed)`.
 * only vehicular streets are in the data, so footway alleys and stairs are not learned from real towns;
 * 30 m terrain smooths street grades, and the street–terrain alignment check had no power per town at that resolution;
 * some rules were written after inspecting training maps (disclosed in the log);
-* hierarchical generator (smoke test, 2 towns): the grade check on 30 m-derived terrain is noisy (41 % of real street length reads above 12 %), routed mains and connectors still exceed the cap on it after simplification, the steep pass turns ~18 % of local streets into paths, routed mains are wiggly, and junction density misses in both directions.
+* hierarchical generator (v2 smoke test, 6 towns): on the declared 8 m grade measure 42–49 % of real street length reads above 12 %, so the cap removes or reroutes far more than reality needs; junction density misses both ways (2.4–2.8× over or under, one collapse) with large seed-to-seed variance; mains switch back on steep hill sides and are heavier than real in rural towns; local streets sometimes run parallel to mains; the guarantee forces one network where real crops have 3–10 pieces; guide weights were set while looking at the smoke towns.
 
 ## Generated towns
 
