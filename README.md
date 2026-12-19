@@ -96,6 +96,12 @@ Plan: [`docs/M22_PLAN.md`](docs/M22_PLAN.md). Every decision, with its date and 
 Runs use [`scripts/m22_runner.py`](scripts/m22_runner.py) (checkpointed jobs, chained stages, core count changeable
 while running; stages in [`configs/m22_pipeline.json`](configs/m22_pipeline.json)).
 
+**Current work (19 Dec 2026):** local-street retraining on fixed main roads is running on the lab server. Demo
+(not evaluation): Machu Picchu with the hierarchical generator on new **ridge limits** (citadel saddle and ridge,
+0.21 km²) and on the old ellipse limits, with the preliminary checkpoint (epoch 1). The result is main roads with almost no
+local streets (16–24 junctions/km², no blocks), far sparser than the earlier M21 plan. Figures:
+`outputs/m22/hier/machu/`; see the [log](docs/M22_LOG.md).
+
 **Target generator:** main roads first (learned routing cost, exact router under the maximum drivable grade) →
 ordinary streets grown from them (base neural generator, class mix repaired) with a paintable density map →
 grade-capped connectors and stairs & switchbacks → a guarantee pass (every street typed drivable is drivable and

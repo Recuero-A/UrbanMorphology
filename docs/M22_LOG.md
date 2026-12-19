@@ -767,3 +767,61 @@ windows contain main roads; 60,053 main edges (given) and 188,097 local edges (t
 Training: nlpgpu7 GPU 0, nice 10, ~16 min per epoch (sample building on CPU is the bottleneck); epoch 1 validation
 NLL 48.0 per window. At most 30 epochs (patience 6). The v6 arm runs on the 30 validation towns in parallel; the
 retrained and block-closure arms start when training ends. Results will be logged in a separate section.
+
+## Machu Picchu demo with the hierarchical generator (19 Dec 2026; demo only, not evaluation)
+
+User request: a Machu Picchu plan from the M22 hierarchical generator, to compare with the earlier M21 plan
+(NA-SMC improved, seed 2, `UrbanismProject_m21/outputs/latin_caribbean/cities/machu_picchu/..._s2_latin`, city tiles).
+Machu Picchu is not a training or evaluation town and not a sealed or held-out metro (M15 reserved Lima and Trujillo
+for Peru). Nothing sealed was read.
+
+Code: `scripts/m22_hier_site.py` (site mode; m22_hier.py itself is unchanged). Inputs:
+- the site's 2,048 m GLO-30 domain and water;
+- planned built-up = max(GHS-BUILT-S, 0.5 inside the limits);
+- start = the citadel;
+- **connect_to = where the real access road (OSM vehicular ways, Hiram Bingham road) crosses the domain border**. This uses the real network as an input. It is allowed for a demo site and is flagged in every record.
+
+Max drive grade is 12 %, stairs are allowed (≤ 35 %), with the drivable guarantee. Local streets, connectors and closures outside the limits (+16 m) are removed. Main roads may leave the limits only to reach connect_to.
+
+Regions:
+- **Ridge limits** (user feedback, 19 Dec; the default and shown first; a demo choice made by eye, not an evaluation rule): cells above 2,300 m with slope < 55 % on the DSM low-passed over 32 m, no water, within 700 m of the citadel, connected to it, then lightly closed, opened and hole-filled. Area 0.21 km², including the Huayna Picchu lower saddle. The suggested 35 % slope rule gave only 0.04 km² on GLO-30 (the ridge is terraced and steep), so the threshold was loosened. This is below the suggested 0.3–0.6 km².
+- **Old ellipse limits** (site config, 1.43 km²).
+
+Arms, seeds 1–3, server nlpgpu7 CPU (6 processes, nice 19):
+- (a) v6 (TNg_s0);
+- (b) retrained TNgL, **preliminary checkpoint, epoch 1** of at most 30 (a copy of `checkpoints/m22/TNgL_s0/best.pt` frozen at 09:33 server time as `outputs/m22/hier/machu/TNgL_prelim.pt`);
+- (c) (b) + block closure.
+
+Mean of 3 seeds:
+
+| region | arm | junctions/km² | km/km² | dead-end | blocks/km² | main-link | drive ≤ 12 % | path share | drivable pieces |
+|---|---|---|---|---|---|---|---|---|---|
+| ridge | (a) v6 | 16 | 7.3 | 0.50 | 0 | 0 | 100 % | 0.3 % | 1 |
+| ridge | (b) TNgL e1 | 19 | 7.4 | 0.45 | 0 | 0 | 100 % | 0.1 % | 1 |
+| ridge | (c) + closure | 21 | 7.5 | 0.42 | 0 | 0 | 100 % | 0.1 % | 1 |
+| ridge | earlier M21 | 214 | 29.1 | 0.11 | 97 | 0.98 | 22 % | 45 % | 154 |
+| ridge | real OSM | 97 | 16.9 | 0.30 | 44 | 0 | 49 % | 62 % | 2 |
+| ellipse | (a) v6 | 6 | 8.2 | 0.53 | 0 | 0 | 100 % | 1.1 % | 1 |
+| ellipse | (b) TNgL e1 | 6 | 8.2 | 0.50 | 0.5 | 0 | 100 % | 0.5 % | 1 |
+| ellipse | (c) + closure | 6 | 8.2 | 0.50 | 0.5 | 0 | 100 % | 0.5 % | 1 |
+| ellipse | earlier M21 | 93 | 19.0 | 0.27 | 32 | 0.59 | 22 % | 45 % | 154 |
+| ellipse | real OSM | 26 | 8.9 | 0.24 | 16 | 0 | 49 % | 62 % | 2 |
+
+The first five measures are inside the limits. Grade, path share and pieces are over the whole network: generated = after cropping to the limits; M21 = its whole town crop; real = the whole domain.
+
+Verdict (looked at every figure): the hierarchical output is a main-road skeleton with almost no local streets. The grade-capped main roads (10–12 km) are 100 % within 12 % and form one drivable piece. They also show stepped staircase artefacts on the switchbacks down the east flank.
+
+The local stage grows little on this terrain. Most local edges fall outside the limits or on > 12 % slopes and are removed by the crop, the guarantee pass or the disconnection rule. On the ridge, (b) and (c) add only a few local streets near the citadel. There are no blocks in any seed.
+
+As a town, the earlier M21 plan is much richer: a dense network on the ridge with blocks. However, 78 % of its streets exceed 12 % and it has 154 drivable pieces. Its density is also well above the real site's.
+
+So the new generator wins only on drivability and connectivity. It loses clearly on urban fabric. The preliminary checkpoint (epoch 1) makes no visible difference to v6. Judge the retrained model only with the final checkpoint.
+
+Figures (3:2): `outputs/m22/hier/machu/machu_hier_{ridge,ellipse}_s{1,2,3}_prelim.png`. Numbers: `machu_hier_numbers_{ridge,ellipse}_prelim.csv`.
+
+**Repeat with the final checkpoint** (server, repo root; it waits for `local_train finished` in
+`outputs/m22/run_local/runner.log`, freezes best.pt, then runs both regions with tag `final`; v6 results are reused):
+
+    nohup sh scripts/m22_hier_site_final.sh > outputs/m22/hier/machu/final.log 2>&1 &
+
+This watcher was started on the server at the end of this session (pgrep -af m22_hier_site_final). Then copy `outputs/m22/hier/machu/*final*` back and log the result here.
