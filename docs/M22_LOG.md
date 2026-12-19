@@ -585,3 +585,21 @@ Problems seen (open):
 * junction density misses in both directions (under on dense UC_3370, over on UC_1376).
 **Training:** not started. The no-training conditioning runs and the trigger in the design is read on E3, not on two
 smoke towns.
+
+
+## E2b result (exploratory; run 5 Dec, logged 19 Dec 2026)
+
+Learned cost without the hand rule (cost = step length × exp(g(features)), starting from plain distance), same folds, seeds, cap and endpoint as E2, primary list (140 towns). Paired town bootstrap, 95 % CI:
+
+| Comparison | Mean difference [95 % CI] | Reading |
+|---|---|---|
+| no-hand − hand | −0.056 [−0.071, −0.041] (worse in 99 of 140 towns) | failure |
+| no-hand − straight line | −0.071 [−0.101, −0.041] | failure |
+| no-hand − E2 learned (with hand) | −0.052 [−0.065, −0.038] | failure |
+| no-hand − hand, reachable problems only | −0.064 [−0.081, −0.047] | failure |
+| per seed (0/1/2) − hand | −0.047 / −0.057 / −0.063 | all failure |
+
+Means: no-hand 0.535, hand 0.590, straight 0.606. Same direction in the flat and band-A groups; band B inconclusive (few towns).
+What it learned: slope does raise cost, but far less than the hand rule. Its cost multiplier at 10 % grade is 1.35–1.49 (hand: 2.4); at 12 % it is 1.42–1.58 (hand: 3.1). Water is ×2.0–2.1 (hand: ×6). Routes overlap the hand routes 81 %. Figure: outputs/m22/e2b/e2b_grade_curve.png.
+Reading: data alone does not recover the hand rule's slope penalty and scores clearly worse. With E2 this supports using the published, hand-made least-cost rule for main roads. Exploratory only; E2's pre-registered verdict is unchanged.
+Housekeeping: the run finished on 5 Dec but its results were not copied back or logged until 19 Dec, because the helper's report was lost.
