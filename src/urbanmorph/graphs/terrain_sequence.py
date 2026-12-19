@@ -24,7 +24,7 @@ from urbanmorph.graphs.road_graph import TILE_M
 from urbanmorph.graphs.sequence import HALF, PX, _LOCAL
 
 MARGIN_PX = 64                                       # 256 m margin at 4 m
-CHANNELS = ("elev", "slope", "water")
+CHANNELS = ("elev", "slope", "water", "built")        # built (M22 TNgL): GHS-BUILT-S share, only models trained with it
 
 
 def transform_raster(a: np.ndarray, k: int) -> np.ndarray:
@@ -61,6 +61,8 @@ def tile_layers(d: dict, k: int, names, norm: dict) -> dict:
         out["slope"] = np.clip(np.hypot(gx, gy) / norm["slope_scale"], 0, 4).astype(np.float32) * out["valid"]
     if "water" in names:
         out["water"] = (transform_raster(d["water"], k) > 0).astype(np.float32)
+    if "built" in names:
+        out["built"] = np.clip(transform_raster(d["built"], k), 0, 1).astype(np.float32)
     return out
 
 

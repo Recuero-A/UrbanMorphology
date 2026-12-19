@@ -1,0 +1,61 @@
+{
+ "note": "M22 local-street retraining on fixed mains (docs/M22_LOG.md protocol 19 Dec 2026): data, TNgL training, v6 and retrained(+block closure) arms on the 30 validation towns.",
+ "stages": [
+  {
+   "name": "local_data",
+   "script": "scripts/m22_local_train.py",
+   "python": "/media/sdd6/antonio_urbanmorph/venv/bin/python",
+   "nice": 10,
+   "env": {
+    "LOCAL_JOB": "data",
+    "LOCAL_WORKERS": "12"
+   }
+  },
+  {
+   "name": "local_train",
+   "script": "scripts/m22_local_train.py",
+   "python": "/media/sdd6/antonio_urbanmorph/venv-gpu/bin/python",
+   "nice": 10,
+   "after": [
+    "local_data"
+   ],
+   "env": {
+    "LOCAL_JOB": "train_s0",
+    "CUDA_VISIBLE_DEVICES": "0",
+    "OMP_NUM_THREADS": "4"
+   }
+  },
+  {
+   "name": "v7_v6",
+   "script": "scripts/m22_hier.py",
+   "summarize": true,
+   "python": "/media/sdd6/antonio_urbanmorph/venv/bin/python",
+   "nice": 10,
+   "after": [
+    "local_data"
+   ],
+   "env": {
+    "HIER_TOWNS": "DUC_8690,UC_831,UC_1376,DUC_8064,UC_9013,DUC_14050,UC_157,DUC_56870,UC_2356,UC_1374,DUC_19629,DUC_13124,DUC_7703,DUC_26346,DUC_28489,DUC_25233,DUC_8683,DUC_21801,DUC_8491,DUC_19714,DUC_4202,DUC_20554,DUC_2697,DUC_4852,DUC_7569,DUC_17783,UC_5183,DUC_1181,DUC_12438,UC_1481",
+    "HIER_SEEDS": "1,2",
+    "HIER_OUT": "outputs/m22/hier/smoke_v7/v6"
+   }
+  },
+  {
+   "name": "v7_retrained",
+   "script": "scripts/m22_hier.py",
+   "summarize": true,
+   "python": "/media/sdd6/antonio_urbanmorph/venv/bin/python",
+   "nice": 10,
+   "after": [
+    "local_train"
+   ],
+   "env": {
+    "HIER_TOWNS": "DUC_8690,UC_831,UC_1376,DUC_8064,UC_9013,DUC_14050,UC_157,DUC_56870,UC_2356,UC_1374,DUC_19629,DUC_13124,DUC_7703,DUC_26346,DUC_28489,DUC_25233,DUC_8683,DUC_21801,DUC_8491,DUC_19714,DUC_4202,DUC_20554,DUC_2697,DUC_4852,DUC_7569,DUC_17783,UC_5183,DUC_1181,DUC_12438,UC_1481",
+    "HIER_SEEDS": "1,2",
+    "HIER_OUT": "outputs/m22/hier/smoke_v7/retrained",
+    "HIER_MODEL": "checkpoints/m22/TNgL_s0/best.pt",
+    "HIER_BLOCK_CLOSURE": "1"
+   }
+  }
+ ]
+}

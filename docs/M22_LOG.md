@@ -752,3 +752,18 @@ of a local drivable street (degree 1, not at the crop border), candidates = node
 the link closes a block rather than doubling a street; the shortest grade-capped connector (`capped_route`, same
 declared measure, ≤ 200 m and ≤ 2 × straight + 40 m) that does not cross an existing edge is added (class 2);
 at most one per dead end; nearest candidates first. The hard validator is re-run after it.
+
+## Local-street retraining: launch (19 Dec 2026)
+
+Code (written after the protocol commit b8703da): `scripts/m22_local_train.py` (data + training, m22 runner contract),
+`configs/m22_local.toml`, `src/urbanmorph/graphs/terrain_sequence.py` (optional `built` channel; older models are
+unaffected because their channel lists do not name it), `scripts/m22_hier.py` (E1 / flat town loading, `HIER_MODEL`,
+built-up channel at run time, `HIER_BLOCK_CLOSURE`, the two added measures), `scripts/m22_v7_compare.py` (the
+pre-stated reading), pipeline `configs/m22_pipeline_local.json` (runner dir `outputs/m22/run_local`).
+Local smoke (Mac, a few steps only): data for 4 towns, a 1-epoch pilot on 49 / 16 tiles, one hierarchical run with a
+debug round cap, both arms; all ran. Server: the E1 window tiles and site configs were missing there and were copied
+from the Mac before the run. Data: 2,086 windows (1,601 train from 111 towns, 485 validation from 30 towns); 1,589
+windows contain main roads; 60,053 main edges (given) and 188,097 local edges (targets).
+Training: nlpgpu7 GPU 0, nice 10, ~16 min per epoch (sample building on CPU is the bottleneck); epoch 1 validation
+NLL 48.0 per window. At most 30 epochs (patience 6). The v6 arm runs on the 30 validation towns in parallel; the
+retrained and block-closure arms start when training ends. Results will be logged in a separate section.

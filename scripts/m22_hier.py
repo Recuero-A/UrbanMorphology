@@ -73,27 +73,37 @@ def valid(f):
         return False
 
 
-def guard_train(sid):
-    """Train-H (m20 guard) or a town of the frozen E2 training set; anything else is refused."""
-    from m20_trainh_a0 import guard
-    try:
-        guard([sid])
-        return
-    except SystemExit:
-        pass
+def e2_town(sid):
     T = json.loads((ROOT / "outputs" / "m22" / "e2" / "towns.json").read_text())
-    if sid not in {t["id"] for t in T}:
-        raise SystemExit(f"refused: {sid} is not a training town")
-    raise SystemExit(f"{sid}: E1 / flat towns need the E2 loader (not wired in the smoke version)")
+    return next((t for t in T if t["id"] == sid), None)
+
+
+def guard_train(sid):
+    """A town of the frozen E2 training set (train-H, E1 primary, flat; sealed lists refused when it was frozen) or
+    train-H (m20 guard); anything else is refused."""
+    if e2_town(sid) is not None:
+        return
+    from m20_trainh_a0 import guard
+    guard([sid])
 
 
 # ---------------------------------------------------------------- inputs on the crop
 def crop_inputs(sid):
     import m22_e0_diagnosis as E0
     from m20_towns import Paths, TownSite
-    from m22_road_classes import load_real
-    real = load_real(sid)
-    site = TownSite(sid, Paths(scratch=False))
+    t = e2_town(sid)
+    if t is not None:
+        import m22_e2_maincost as E2
+        real = E2.load_real(t)
+        if t["set"] == "E1":
+            import m22_e1_walk as E1W
+            site = TownSite(sid, E1W.P22())
+        else:
+            site = TownSite(sid, Paths(scratch=False))
+    else:
+        from m22_road_classes import load_real
+        real = load_real(sid)
+        site = TownSite(sid, Paths(scratch=False))
     ox, oy = E0.crop_origin(real)
     dom = E0.crop_domain(site.domain(), site.L, ox, oy)
     return real, site, dom, (ox, oy)
@@ -189,6 +199,36 @@ class MaskClasses:
         return stop_logit, mix, h, cl, sl
 
 
+MODEL = os.environ.get("HIER_MODEL", "")       # "" = TNg_s0 (v6); else a checkpoint path (TNgL, M22 retraining)
+CLOSURE = bool(int(os.environ.get("HIER_BLOCK_CLOSURE", "0")))
+
+
+def local_model():
+    import torch
+    if not MODEL:
+        import m20_devlook as DL
+        from urbanmorph.experiments.backbones import load_backbone
+        model, names, norm, _ = load_backbone(DL.BB, "cpu")
+        return model, names, norm
+    from urbanmorph.graphs.terrain_sequence import channel_list
+    from urbanmorph.models.terrain_graph_turtle import TerrainGraphTurtle
+    ck = torch.load(ROOT / MODEL, map_location="cpu", weights_only=False)
+    c = ck["config"]
+    m = TerrainGraphTurtle(c["model"]["hidden"], c["model"]["n_mix"], c["model"]["n_classes"],
+                           n_terrain=len(channel_list(c["terrain"])))
+    m.load_state_dict(ck["model"])
+    m.eval()
+    return m, c["terrain"], ck["norm"]
+
+
+def built_domain(real, ox, oy, n):
+    """GHS-BUILT-S share at the 4 m pixel centres of the crop domain + 256 m margin (row 0 north)."""
+    from m22_e2_maincost import built_share
+    xs = ox - 256 + (np.arange(n) + 0.5) * 4.0
+    ys = oy + E0CROP + 256 - (np.arange(n) + 0.5) * 4.0
+    return built_share(real, xs, ys).astype(np.float32)
+
+
 def local_sampler(sid, seed, dom, anchor, guide=None):
     import torch
     torch.set_num_threads(1)
@@ -202,7 +242,7 @@ def local_sampler(sid, seed, dom, anchor, guide=None):
     from urbanmorph.graphs.tc_potentials import Potentials
     pots = Potentials.load(ROOT / "configs" / "m13_potentials" / "TN.json")
     m = method(DL.METHOD)
-    model, names, norm, _ = load_backbone(DL.BB, "cpu")
+    model, names, norm = local_model()
     over = DL.a0_params("none")
     cfg = net_preset(m.preset, **{**m.overrides, **over})
     S_ = type("S_", (DL.RoundLog, Guide, MaskClasses, Arm, AnchoredGlobalNet), {})
@@ -336,6 +376,152 @@ def guarantee(nodes, edges, cls, given_mask, max_drive, max_path, stairs, guaran
     return nodes, edges, cls, g, rep
 
 
+# ---------------------------------------------------------------- block closure (post-processing arm)
+CLOSE = dict(radius=150.0, detour=3.0, max_len=200.0, slack=40.0, border=20.0, tries=6)
+
+
+def block_closure(nodes, edges, cls, max_drive, z8, w8):
+    """docs/M22_LOG.md "Local-street retraining ... (protocol)": each dead end of a local drivable street (degree 1,
+    not within 20 m of the crop border) is joined to a node of another drivable edge within 150 m whose network distance
+    is >= 3 x the straight distance (or unconnected), by the shortest grade-capped connector (capped_route, declared
+    measure) of length <= min(200 m, 2 x straight + 40 m) that crosses no existing edge; one per dead end, nearest
+    candidates first. Class 2. Returns (nodes, edges, cls, report)."""
+    import shapely
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import dijkstra
+    from urbanmorph.graphs.main_roads import Router, capped_route
+    R = Router(z8, w8, max_drive)
+    nodes, edges, cls = np.asarray(nodes, float), np.asarray(edges, int).reshape(-1, 2), np.asarray(cls, int)
+    drv = cls != 3
+    n = len(nodes)
+    deg = np.bincount(edges.ravel(), minlength=n)
+    loc_deg = np.bincount(edges[drv & (cls == 2)].ravel(), minlength=n)
+    dn = np.zeros(n, bool)
+    dn[edges[drv].ravel()] = True
+    inner = ((nodes > CLOSE["border"]) & (nodes < E0CROP - CLOSE["border"])).all(1)
+    dead = np.flatnonzero((deg == 1) & (loc_deg == 1) & inner)
+    L = np.hypot(*(nodes[edges[drv, 0]] - nodes[edges[drv, 1]]).T)
+    A = coo_matrix((L, (edges[drv, 0], edges[drv, 1])), shape=(n, n)).tocsr()
+    lines = list(shapely.linestrings(nodes[edges]))
+    tree_lines = lines[:]
+    tree = shapely.STRtree(tree_lines)
+    added_lines, new_nodes, new_edges = [], [], []
+    rep = {"dead_ends": int(len(dead)), "closed": 0, "closure_km": 0.0}
+    cand_nodes = np.flatnonzero(dn)
+    for a in dead:
+        d = np.hypot(*(nodes[cand_nodes] - nodes[a]).T)
+        ok = (d <= CLOSE["radius"]) & (cand_nodes != a)
+        if not ok.any():
+            continue
+        dist = dijkstra(A, indices=int(a), limit=CLOSE["detour"] * CLOSE["radius"] + 1)
+        cn, cd = cand_nodes[ok], d[ok]
+        far = ~(dist[cn] < CLOSE["detour"] * cd)
+        cn, cd = cn[far], cd[far]
+        for j in np.argsort(cd)[:CLOSE["tries"]]:
+            b, sd = int(cn[j]), float(cd[j])
+            lim = min(CLOSE["max_len"], 2 * sd + CLOSE["slack"])
+            poly = capped_route(R, nodes[a], nodes[b], lim)
+            if poly is None:
+                continue
+            ln = shapely.linestrings(poly)
+            hit = [k for k in tree.query(ln, predicate="intersects") if not (set(edges[k]) & {int(a), b})]
+            if hit or any(shapely.intersects(ln, q) for q in added_lines):
+                continue
+            ids = [int(a)]
+            for p in poly[1:-1]:
+                ids.append(n + len(new_nodes))
+                new_nodes.append(p)
+            ids.append(b)
+            new_edges += [(x, y) for x, y in zip(ids[:-1], ids[1:]) if x != y]
+            added_lines.append(ln)
+            rep["closed"] += 1
+            rep["closure_km"] += float(np.hypot(*np.diff(poly, axis=0).T).sum() / 1000)
+            break
+    if new_edges:
+        nodes = np.vstack([nodes, np.array(new_nodes).reshape(-1, 2)])
+        edges = np.vstack([edges, np.array(new_edges, int)])
+        cls = np.r_[cls, np.full(len(new_edges), 2)]
+    return nodes, edges, cls, rep
+
+
+# ---------------------------------------------------------------- added realism measures (fixed in the protocol)
+def main_segments(edges, cls):
+    """{node: set of main-segment ids}; segments = chains of main edges (classes 0-1) between main junctions / ends."""
+    M = np.flatnonzero(np.isin(cls, (0, 1)))
+    if not len(M):
+        return {}
+    dm = np.bincount(edges[M].ravel())
+    par = list(range(len(M)))
+
+    def find(i):
+        while par[i] != i:
+            par[i] = par[par[i]]
+            i = par[i]
+        return i
+    at = {}
+    for i, k in enumerate(M):
+        for v in edges[k]:
+            if dm[v] == 2:
+                if v in at:
+                    par[find(i)] = find(at[v])
+                else:
+                    at[v] = i
+    seg = {}
+    for i, k in enumerate(M):
+        for v in edges[k]:
+            seg.setdefault(int(v), set()).add(find(i))
+    return seg
+
+
+def added_measures(nodes, edges, cls, C, land) -> dict:
+    """Block count per km² (faces >= 100 m², representative point in the region) and main-to-main link share (share of
+    local length, edge midpoint in the region, in local-only components touching >= 2 main segments at >= 2 attachment
+    nodes >= 50 m apart)."""
+    import shapely
+    nodes, edges, cls = np.asarray(nodes, float).reshape(-1, 2), np.asarray(edges, int).reshape(-1, 2), np.asarray(cls, int)
+    out = {"blocks": 0, "blocks_per_km2": 0.0, "main_link_share": np.nan, "local_km_region": 0.0}
+    if not len(edges):
+        return out
+    u = shapely.union_all(shapely.linestrings(nodes[edges]))
+    faces = shapely.get_parts(shapely.polygonize(shapely.get_parts(u)))
+    if len(faces):
+        faces = faces[shapely.area(faces) >= 100]
+        rp = shapely.point_on_surface(faces)
+        nb = int(shapely.contains(C, rp).sum()) if len(faces) else 0
+        out["blocks"], out["blocks_per_km2"] = nb, nb / land if land else np.nan
+    loc = np.isin(cls, (2, 3))
+    mid = nodes[edges].mean(1)
+    inreg = shapely.contains_xy(C, mid[:, 0], mid[:, 1])
+    Ln = np.hypot(*(nodes[edges[:, 0]] - nodes[edges[:, 1]]).T)
+    tot = float(Ln[loc & inreg].sum())
+    out["local_km_region"] = tot / 1000
+    if tot <= 0:
+        return out
+    seg = main_segments(edges, cls)
+    lab, _ = components(nodes, edges[loc])
+    link_len = 0.0
+    El, Ll, Rl = edges[loc], Ln[loc], inreg[loc]
+    comp_of_edge = lab[El[:, 0]]
+    for c in np.unique(comp_of_edge):
+        ce = comp_of_edge == c
+        vs = np.unique(El[ce].ravel())
+        att = [v for v in vs if int(v) in seg]
+        if len(att) < 2:
+            continue
+        P = nodes[att]
+        far = np.hypot(*(P[:, None] - P[None]).transpose(2, 0, 1)).max() >= 50
+        segs = set().union(*(seg[int(v)] for v in att))
+        if far and len(segs) >= 2:
+            link_len += float(Ll[ce & Rl].sum())
+    out["main_link_share"] = link_len / tot
+    return out
+
+
+def real_added(real, ox, oy, C, land) -> dict:
+    g = real["vehicular"]["unit_native"]
+    return added_measures(np.asarray(g.nodes, float), np.asarray(g.edges, int), np.asarray(g.edge_class, int), C, land)
+
+
 # ---------------------------------------------------------------- one job
 def put_jgz(f, obj):
     import m20_devlook as DL
@@ -372,6 +558,8 @@ def run(job):
     from scipy import ndimage
     dsm = ndimage.gaussian_filter(dens.astype(float), 100 / 8.0, mode="nearest")
     guide = None if os.environ.get("HIER_NO_GUIDE") else {"z": z8, "dens": dsm, "cap": gp / 100}
+    if MODEL:
+        dom = {**dom, "built": built_domain(real, ox, oy, dom["elev"].shape[0])}
     sm = local_sampler(sid, seed, dom, anchor, guide)
     cap = int(os.environ["HIER_ROUND_CAP"]) if os.environ.get("HIER_ROUND_CAP") else None
     gs = sm.run(seed, cap) if cap is not None else sm.run(seed)
@@ -387,8 +575,16 @@ def run(job):
     F = Field(real["terrain32"])
     C, land = E0.unit_C(real, ox, oy), E0.land_km2(F, ox, oy)
     Nd = N + [ox, oy]
-    gen = E0.measure(Nd, E2_, C2, C, F, land)
-    rm = E0.real_measures(real, ox, oy)
+    gen = {**E0.measure(Nd, E2_, C2, C, F, land), **added_measures(Nd, E2_, C2, C, land)}
+    rm = {**E0.real_measures(real, ox, oy), **real_added(real, ox, oy, C, land)}
+    closure = None
+    if CLOSURE:
+        Nc, Ec, Cc, crep = block_closure(N, E2_, C2, gp / 100, z8, w8)
+        gc = edge_grades(Nc, Ec, z8)
+        crep["drivable_edges_over_cap"] = int(((gc > gp / 100) & (Cc != 3)).sum())
+        closure = {"report": crep, "gen": {**E0.measure(Nc + [ox, oy], Ec, Cc, C, F, land),
+                                           **added_measures(Nc + [ox, oy], Ec, Cc, C, land)},
+                   "graph": {"nodes": Nc.tolist(), "edges": Ec.tolist(), "cls": Cc.tolist()}}
     drv = C2 != 3
     rec = {"job": job, "town": sid, "seed": seed, "max_drive_grade": gp / 100, "max_path_grade": max_path,
            "stairs_allowed": stairs, "guarantee_drivable": True, "crop_origin": [ox, oy],
@@ -401,7 +597,7 @@ def run(job):
                         "paths_over_max_path": int(((g2 > max_path) & ~drv).sum()),
                         "grade_measure": "8 m terrain (2x2 mean of 4 m), bilinear, max over 1 m sub-steps"},
            "guide": GUIDE if guide is not None else None,
-           "gen": gen, "real": rm,
+           "gen": gen, "real": rm, "model": MODEL or "checkpoints/m12/TNg_s0/best.pt", "closure": closure,
            "graph": {"nodes": N.tolist(), "edges": E2_.tolist(), "cls": C2.tolist()},
            "grade_share_over_12": float(np.mean(g2 > 0.12)) if len(g2) else None,
            "rounds_used": int(sm._rounds), "round_cap": cap, "mains_s": t1 - t0, "locals_s": t2 - t1,
@@ -435,8 +631,14 @@ def summarize():
                "loops": r["mains"]["loops"], **{f"ctl_{k}": v for k, v in r["controls"].items() if k != "grade_measure"},
                **{f"pass_{k}": v for k, v in r["pass"].items()}, "real_path_share_length": r.get("real_path_share_length"),
                "real_pieces": r.get("real_pieces"), "real_over_cap_same_measure": r.get("real_length_share_over_cap_same_measure"), "round_cap": r["round_cap"], "seconds": r["seconds"]}
-        for k in ("junctions_per_km2", "dead_end_link_share", "km_per_km2", "share_0", "share_1", "share_2", "share_3"):
+        KS = ("junctions_per_km2", "dead_end_link_share", "km_per_km2", "blocks_per_km2", "main_link_share", "share_0",
+              "share_1", "share_2", "share_3")
+        for k in KS:
             row[f"gen_{k}"], row[f"real_{k}"] = r["gen"].get(k), r["real"].get(k)
+        if r.get("closure"):
+            row.update({f"closure_{k}": v for k, v in r["closure"]["report"].items()})
+            for k in KS:
+                row[f"closure_gen_{k}"] = r["closure"]["gen"].get(k)
         rows.append(row)
     D = pd.DataFrame(rows)
     D.to_csv(OUT / "hier_runs.csv", index=False)
@@ -445,7 +647,7 @@ def summarize():
 
 
 # ---------------------------------------------------------------- figure
-def figure(job, out=None):
+def figure(job, out=None, arm=""):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -458,14 +660,18 @@ def figure(job, out=None):
     hs = LightSource(315, 40).hillshade(z, vert_exag=2, dx=4, dy=4)
     fig, ax = plt.subplots(1, 2, figsize=(12, 8))
     ext = (0, E0CROP, 0, E0CROP)
-    N = np.asarray(r["graph"]["nodes"]).reshape(-1, 2)
-    E = np.asarray(r["graph"]["edges"], int).reshape(-1, 2)
-    Cc = np.asarray(r["graph"]["cls"], int)
+    G = r["closure"]["graph"] if arm == "closure" else r["graph"]
+    N = np.asarray(G["nodes"]).reshape(-1, 2)
+    E = np.asarray(G["edges"], int).reshape(-1, 2)
+    Cc = np.asarray(G["cls"], int)
+    gm = r["closure"]["gen"] if arm == "closure" else r["gen"]
+    lab = {"": "TNg_s0 (v6)" if "TNg_s0" in r.get("model", "TNg_s0") else "retrained on fixed mains",
+           "closure": "retrained + block closure"}[arm]
     g = real["vehicular"]["unit_native"]
     RN, RE, RC = np.asarray(g.nodes) - [ox, oy], np.asarray(g.edges, int), np.asarray(g.edge_class, int)
     col = {0: "#c0392b", 1: "#c0392b", 2: "#1f4e9c", 3: "#2e8b57"}
     wid = {0: 2.4, 1: 2.4, 2: 0.9, 3: 0.7}
-    for a, (n, e, c, title) in zip(ax, ((N, E, Cc, f"Generated (main roads routed, local streets learned), max drive grade "
+    for a, (n, e, c, title) in zip(ax, ((N, E, Cc, f"Generated ({lab}), max drive grade "
                                            f"{int(r['max_drive_grade'] * 100)} %"),
                                           (RN, RE, RC, "Real OSM (vehicular classes)"))):
         a.imshow(hs, cmap="gray", extent=ext, origin="upper", alpha=0.9)
@@ -490,16 +696,18 @@ def figure(job, out=None):
                           Line2D([], [], ls="", marker="s", mfc="#f1c40f", mec="k", label="connect_to"),
                           Line2D([], [], ls="", marker="o", mfc="#f1c40f", mec="k", label="built-up target")],
                  loc="lower left", fontsize=7, framealpha=0.85)
-    gm, rm = r["gen"], r["real"]
+    rm = r["real"]
     fig.suptitle(f"{sid}, seed {r['seed']}, 2,048 m crop. Junctions/km²: generated {gm['junctions_per_km2']:.0f}, real "
                  f"{rm['junctions_per_km2']:.0f}; street km/km²: {gm['km_per_km2']:.1f} vs {rm['km_per_km2']:.1f}"
+                 + (f"\nblocks/km² {gm['blocks_per_km2']:.0f} vs {rm['blocks_per_km2']:.0f}; main-to-main link share "
+                    f"{gm['main_link_share']:.2f} vs {rm['main_link_share']:.2f}" if "blocks_per_km2" in gm else "")
                  + (f" (debug round cap {r['round_cap']})" if r.get("round_cap") else "")
                  + (f"\ndead-end share {gm['dead_end_link_share']:.2f} vs {rm['dead_end_link_share']:.2f}; drivable edges within"
                     f" {int(r['max_drive_grade'] * 100)} % cap: {100 * r['pass']['drivable_compliance_edges']:.1f} %; path share"
                     f" {100 * r['pass']['path_share_length']:.1f} %; drivable pieces {r['pass']['drivable_pieces']}"
                     if "drivable_compliance_edges" in r["pass"] else ""), fontsize=10)
     fig.tight_layout()
-    out = out or OUT / f"hier_{job}.png"
+    out = out or OUT / f"hier_{job}{'_' + arm if arm else ''}.png"
     fig.savefig(out, dpi=150)
     print(out)
 
@@ -515,7 +723,7 @@ def main():
     elif a[0] == "summarize":
         return summarize()
     elif a[0] == "figure":
-        figure(a[1])
+        figure(a[1], arm=a[2] if len(a) > 2 else "")
     return 0
 
 

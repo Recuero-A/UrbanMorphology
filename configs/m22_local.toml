@@ -1,0 +1,32 @@
+# M22 TNgL: local streets on fixed main roads (docs/M22_LOG.md, "Local-street retraining on fixed main roads").
+# Fine-tune of TNg_s0: [model] and [sample] as configs/m6_roads.toml; [train] differs only in lr / lr_min / epochs /
+# patience (fine-tune, stated in the protocol).
+[model]
+hidden = 256
+n_mix = 10
+turtle = true
+n_classes = 4
+
+[train]
+chunk_tiles = 64
+batch_size = 512
+start_batch = 128
+lr = 3e-4
+lr_min = 2e-5
+max_epochs = 30
+patience = 6
+seeds = [0]
+
+[sample]
+n = 256
+temperature = 1.0
+
+[local]
+init = "TNg_s0"                       # checkpoints/m12/TNg_s0/best.pt (weights and norm)
+name = "TNgL_s{seed}"
+terrain = "elev,slope,water,built"
+warmup = 200
+val_fold = 0                          # outputs/m22/e2/towns.json fold 0 = validation towns; folds 1-4 = training
+data_dir = "data/processed/m22/local_train"
+checkpoints = "checkpoints/m22"
+runs = "outputs/m22/local_train"
