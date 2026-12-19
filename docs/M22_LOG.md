@@ -691,3 +691,64 @@ Means: no-hand 0.535, hand 0.590, straight 0.606. Same direction in the flat and
 What it learned: slope does raise cost, but far less than the hand rule. Its cost multiplier at 10 % grade is 1.35–1.49 (hand: 2.4); at 12 % it is 1.42–1.58 (hand: 3.1). Water is ×2.0–2.1 (hand: ×6). Routes overlap the hand routes 81 %. Figure: outputs/m22/e2b/e2b_grade_curve.png.
 Reading: data alone does not recover the hand rule's slope penalty and scores clearly worse. With E2 this supports using the published, hand-made least-cost rule for main roads. Exploratory only; E2's pre-registered verdict is unchanged.
 Housekeeping: the run finished on 5 Dec but its results were not copied back or logged until 19 Dec, because the helper's report was lost.
+
+## Local-street retraining on fixed main roads (protocol, 19 Dec 2026; approved by the user; written before any training or code change)
+
+Reason (smoke v6, figures `outputs/m22/hier/smoke_v6/`): the learned local streets are tree-like branches hanging off a
+single main road, long parallel bundles along contours, few cross-links, so one rarely drives from one main road to
+another through local streets (real towns have blocks and through-streets); junction density is off 2–3× both ways.
+The base model (TNg_s0) was never trained to fill in between a fixed main network. The user approved retraining now,
+ahead of the E3 trigger (the trigger and the E3 protocol stay as written; this is an added, earlier step).
+
+**Data** (training towns only; nothing sealed or held out: no M12 test, no M15 held-out metros, no M17 holdout, no
+hold-H / study-H / dev-H P2, no `sealed/` dir). The frozen E2 town set `outputs/m22/e2/towns.json` (141 towns: 26
+train-H, 94 E1 primary of `configs/m22_e2_e1_ids.txt`, 21 flat), same folds. Units = the kept 512 m windows of each
+town's build (`real.pkl` "windows": ≥ COVER_MIN inside the settlement polygon, GLO-30 valid; graph = the vehicular
+OSM network cut to the window, classes 0–3 as everywhere in M22), terrain = the window's GLO-30 4 m tile with its
+256 m margin (the same arrays the generator reads at run time).
+**Split by town:** validation = fold 0 (30 towns: 19 E1, 6 train-H, 5 flat); training = folds 1–4 (111 towns). No town
+has windows in both. The E3 evaluation is unchanged; validation readings here are development numbers.
+
+**Input / target.** Input = the real main roads (classes 0–1) drawn on the canvas at time −1 before anything else
+(`sequence.make_trace(given=...)`, M10 option, the same mechanism `GenState.add_given` uses at generation), terrain
+(elev, slope, water, valid, as TNg) and a new **built-up channel** (GHS-BUILT-S 2020 share, bilinear on the 4 m tile
+grid + margin; the same source as v2 guidance and main-road targets). Target = the real local streets (classes 2–3),
+step by step in the turtle order; main-road edges are never targets (the model never generates classes 0–1; at run
+time classes 0, 1 and 3 stay masked as in v6). Starts: local components touching the mains start on a main node
+(arriving along the main, M10 rule), others from the start head.
+
+**Training.** Fine-tune TNg_s0 (all weights; the built-up channel's first-layer weights start at 0, so step 0 equals
+TNg_s0). m12_train recipe unchanged (8 symmetries, 2.5 m node jitter with clean targets, batch 512 / start batch 128,
+cosine schedule, checkpoints, resume) except: lr 3e-4 → 2e-5 (fine-tune), warmup 200, at most 30 epochs, patience 6;
+model selection = lowest validation NLL per window (fold 0 windows, 2 fixed symmetries). Seed 0. One GPU.
+Name `TNgL_s0` (local streets on fixed mains), checkpoints `checkpoints/m22/TNgL_s0/`.
+
+**Evaluation (fixed now).** Towns: the 30 validation towns, E0's 2,048 m crop, seeds 1–2, max drive grade 12 %,
+stairs allowed (35 %), guarantee drivable, connect_to as in v6 (flagged). Three arms, identical except the stated part:
+* **v6**: TNg_s0 + v2 guidance + v2 pass (as committed in 3970a42);
+* **retrained**: TNgL_s0 instead of TNg_s0 (same guidance, same pass, same mains);
+* **retrained + block closure**: the retrained arm's output followed by the block-closure post-processing below.
+Measures (all on the crop ∩ settlement polygon, E0's code for the first three; real = OSM vehicular, same crop):
+* junctions/km² (E0); dead-end share (E0's dead-end link share); street km/km² (E0);
+* **block count per km²** = faces of the planar street graph (all drivable + path edges, lines noded at crossings,
+  `shapely.polygonize`) with area ≥ 100 m² whose representative point is inside the region, per land km²;
+* **main-to-main link share** = share of local-street length (class 2–3, inside the region) that belongs to a
+  local-only connected component which is a *link*: the component touches the main network (classes 0–1) at ≥ 2
+  attachment nodes ≥ 50 m apart that lie on ≥ 2 different main-road segments (main segments = chains of main edges
+  between main junctions / ends; an attachment at a main junction counts for every segment there). Local streets
+  hanging off one main road as a tree, or off one main segment, score 0.
+These two are added to the E3 realism set now, before E3 (E3's other measures and readings are unchanged).
+**Reading (fixed in advance, no redefinition later):** per town, the mean over seeds; relative error = |gen − real| /
+max(real, floor) (floors: 5 junctions/km², 0.05 link share). **The retrained model counts as better than v6 if the
+median (over the 30 validation towns) relative error on junctions/km² AND on main-to-main link share are both lower
+than v6's.** Worse if both are higher; otherwise mixed. The same reading is applied to retrained + block closure vs
+retrained (contribution of the post-processing). Block count, dead-end share, km/km² are reported with the same
+relative error, descriptively. Drive-grade compliance must stay 100 % in every arm (otherwise that arm fails).
+Figures: 3:2 generated vs real per arm in `outputs/m22/hier/smoke_v7/`, every one looked at.
+
+**Block closure (post-processing option, reported as its own arm).** After the guarantee pass: for each dead-end node
+of a local drivable street (degree 1, not at the crop border), candidates = nodes of other drivable edges within
+150 m straight line whose network distance from the dead end is ≥ 3 × the straight distance (or unconnected), i.e.
+the link closes a block rather than doubling a street; the shortest grade-capped connector (`capped_route`, same
+declared measure, ≤ 200 m and ≤ 2 × straight + 40 m) that does not cross an existing edge is added (class 2);
+at most one per dead end; nearest candidates first. The hard validator is re-run after it.
