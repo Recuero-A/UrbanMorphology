@@ -587,6 +587,43 @@ Problems seen (open):
 smoke towns.
 
 
+
+## Hierarchical generator v2 fixes (19 Dec 2026, approved by the user; written before any code change)
+
+Reason: the first smoke test (smoke_v5, UC_3370 and UC_1376, section above) is poor. Problems and the fix for each:
+1. **Main roads go to the wrong places** (UC_3370: they climb into the hills instead of following the shore; targets
+   were density peaks and a start point at the built-up centroid, both on noisy GHSL). Fix: targets from the
+   **built-up area** only: GHS-BUILT-S clusters (smoothed share ≥ 0.15, connected cells), each cluster gives its
+   densest cell and, if large, extra targets spread along the cluster (its **settlement spine**: k-means centres
+   of the built cells, one per ~0.5 km²); the start is the densest cell of the largest cluster. The cost keeps E2's
+   hand rule and multiplies it by a **terrain-position factor** that prefers valley floors and flat ground (cells above
+   their 250 m neighbourhood mean cost more), a **coast factor** (land cells within 150 m of water cost less) and a
+   **built-up factor** (built cells cost less). Inputs are terrain + water + built-up only; never real streets
+   (connect_to stays the one flagged smoke-only use of real main roads at the crop border).
+2. **Wiggly staircase routes; cap not guaranteed after simplification.** Fix: **16-neighbour** grid (knight moves
+   added), routing on the declared terrain; then **grade-checked string pulling** (any-angle smoothing): a shortcut
+   between two route vertices is accepted only if its grade stays ≤ cap on the declared terrain, else the vertices are
+   kept; junction cells are kept as fixed vertices; no merge/resample step that moves vertices off the checked lines.
+   **Declared terrain and measure** (one, used by the router, the smoothing, the pass and the validator): the 8 m
+   grid (2 × 2 means of the 4 m GLO-30 crop), bilinear, grade of an edge = max |Δz|/Δs over 1 m sub-steps.
+   A **hard final validator** measures every drivable edge (mains, connectors, local) on it; a failing local edge or
+   connector is repaired (rerouted or removed, rule 3); a failing main edge fails the job. Compliance is reported.
+3. **Local streets: tangled blobs, empty areas, many pieces, 17–19 % of local length turned into paths.** Fixes:
+   (a) the learned local stage is **guided** without retraining: candidate continuations get a log-weight from the
+   built-up density at their end point and a penalty if their grade (declared measure) exceeds the cap, and STOP gets
+   more weight where there is no built-up area; (b) steep local edges: **reroute** under the cap between the edge's
+   ends (detour ≤ 3 × length + 60 m) if possible; else **path only when stairs are allowed AND no reroute exists**;
+   else removed; (c) **grade-capped connectors** reach up to 250 m; drivable pieces shorter than 150 m that cannot
+   join are removed (minimum piece length).
+4. **Density off both ways**: addressed through 3(a) (streets where the built-up is) and measured, not tuned to the
+   real numbers of the smoke towns.
+Smoke test v6: the two towns + 4 more train-H towns (no sealed or held-out data), figures and a table vs real in
+`outputs/m22/hier/smoke_v6/`. Development numbers only.
+**Unchanged:** the E3 readings, protocol, town lists, success / failure definitions and the retraining trigger fixed in
+"Hierarchical generator (E3 prep), design and protocol" stay exactly as written; no success redefinition. The only
+E3-relevant change is the one the earlier section asked to be fixed before E3: the drive-grade control is checked on
+the declared measure above (the router's own output must pass it by construction).
+
 ## E2b result (exploratory; run 5 Dec, logged 19 Dec 2026)
 
 Learned cost without the hand rule (cost = step length × exp(g(features)), starting from plain distance), same folds, seeds, cap and endpoint as E2, primary list (140 towns). Paired town bootstrap, 95 % CI:
