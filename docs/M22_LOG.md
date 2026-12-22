@@ -989,3 +989,8 @@ changed**. This entry resolves ambiguities and adds the PI's extra controls; eve
    unchanged (md5 a0f09102…). Smoke (round cap 150, 2 towns, `outputs/m22/e3_smoke`, not results) checked the code
    only. Example-figure towns, fixed rule: per set (train-H, E1), the town with the median base junctions/km² error,
    seed 1.
+
+## KAIST + Gung-dong + Eoeun-dong demo, final checkpoint (23 Dec 2026)
+
+TNgL epoch 29, seed 1 (seeds 2–3 similar; outputs/m22/hier/kaist_gungdong/*final*). Junctions/km²: v6 669, retrained 473, + closure 489 (real 208). Street km/km² 31–32 (real 35.6). Blocks/km² 205 / 219 (real 165). Drive grade 100 % within 12 %; one drivable piece.
+By eye: the final checkpoint is denser than the epoch-2 preview (256 junctions/km²). It fills the forested hills (behind CNU, the KAIST hill, the north ridge) with dense, tangled streets, where the real map is empty. In the training towns the same model under-builds (median 38 vs 64), so the density depends strongly on the site. The built-up guidance does not keep the street model off undeveloped hills. Demo only.
