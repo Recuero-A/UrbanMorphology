@@ -57,9 +57,19 @@ PLANNED_BUILT = 0.5
 SLACK_M = 16.0
 EARLIER = Path(os.environ.get("HIER_EARLIER", ROOT / "data" / "processed" / "sites" / SITE / "earlier_m21"))
 EARLIER_LABEL = "earlier plan (M21: NA-SMC improved, seed 2, town crop)"
+EARLIER_SEED = 1
 
 
-REGION = os.environ.get("HIER_REGION", "ridge")      # ridge (default, 19 Dec user feedback) | ellipse (site config)
+CFG = json.loads((ROOT / "configs" / "sites" / f"{SITE}.json").read_text())
+PREFIX = {"machu_picchu": "machu"}.get(SITE, SITE)
+if "earlier" in CFG:
+    EARLIER_LABEL = CFG["earlier"]["label"]
+# ridge (Machu default, 19 Dec user feedback) | ellipse (site config city limits) | domain (whole domain minus water)
+REGION = os.environ.get("HIER_REGION", CFG.get("region", "ridge"))
+PLANNED_BUILT = float(CFG.get("planned_built", PLANNED_BUILT))   # KAIST: 0 (GHSL alone; the region is the whole domain)
+START_LAB = CFG.get("start_label", "citadel")
+CONNECT_LAB = ("connect_to (real arterials at the border)" if "connect_highways" in CFG
+               else "connect_to (real access road at the border)")
 RIDGE = dict(z_min=2300.0, slope_max=0.55, sigma_m=32.0, radius_m=700.0)
 
 
@@ -95,10 +105,15 @@ def site_inputs():
     from site_benchmark import Site
     st = Site(SITE)
     big = st.domain()
+    if REGION == "domain":
+        X, Y = st.xy_grid()
+        mask = (big["water"] == 0) & (X >= 0) & (X <= st.L) & (Y >= 0) & (Y <= st.L)
+        assert st.L % 512 == 0, st.L
+        return st, big, mask, ndimage
     mask = np.load(st.data / "city_mask.npz")["mask"]
     if REGION == "ridge":
         mask = ridge_mask(big, st.L, start_point(st)[0])
-    assert big["elev"].shape == mask.shape and st.L == 2048.0, (big["elev"].shape, st.L)
+    assert big["elev"].shape == mask.shape and st.L == 2048.0, (big["elev"].shape, st.L)   # Machu sites
     return st, big, mask, ndimage
 
 
@@ -130,7 +145,22 @@ def planned_built(st, mask4):
 
 
 def connect_points(st):
-    """Points where the real vehicular OSM ways cross the domain border (merged within 100 m)."""
+    """Points where the real vehicular OSM ways cross the domain border (merged within 100 m). With connect_highways in
+    the site config: only those OSM classes (the arterials), merged within 150 m."""
+    if "connect_highways" in st.cfg:
+        import geopandas as gpd
+        import shapely
+        g = gpd.read_file(st.data / "osm_highways.geojsonseq").set_crs(4326, allow_override=True).to_crs(st.crs)
+        g = g[g.highway.isin(st.cfg["connect_highways"])]
+        ring = shapely.box(st.x0, st.y0, st.x0 + st.L, st.y0 + st.L).boundary
+        P = []
+        for geom in g.geometry.intersection(ring):
+            P += [(q.x - st.x0, q.y - st.y0) for q in getattr(geom, "geoms", [geom]) if q.geom_type == "Point"]
+        out = []
+        for p in sorted(P):
+            if all(np.hypot(p[0] - q[0], p[1] - q[1]) > 150 for q in out):
+                out.append(np.array(p))
+        return np.clip(np.array(out).reshape(-1, 2), 8, st.L - 8)
     g = st.real("vehicular")
     N, E = np.asarray(g.nodes, float), np.asarray(g.edges, int)
     P = [p for p in N[np.unique(E.ravel())] if min(p[0], p[1], st.L - p[0], st.L - p[1]) < 2.0]
@@ -143,7 +173,7 @@ def connect_points(st):
 
 def start_point(st):
     from pyproj import Transformer
-    x, y = Transformer.from_crs(4326, st.crs, always_xy=True).transform(*st.cfg["citadel_lonlat"])
+    x, y = Transformer.from_crs(4326, st.crs, always_xy=True).transform(*st.cfg.get("start_lonlat", st.cfg.get("citadel_lonlat")))
     return np.array([[x - st.x0, y - st.y0]])
 
 
@@ -153,6 +183,8 @@ def limits_poly(mask4, L):
     from rasterio.transform import from_origin
     tr = from_origin(-256, L + 256, 4.0, 4.0)
     polys = [shapely.geometry.shape(g) for g, v in shapes(mask4.astype(np.uint8), mask=mask4, transform=tr) if v == 1]
+    if REGION == "domain":                                 # every land piece >= 0.01 km2 (rivers split the domain)
+        return shapely.union_all([p for p in polys if p.area >= 1e4])
     return max(polys, key=lambda p: p.area)
 
 
@@ -260,9 +292,9 @@ def run(arm, seed, ckpt="", tag=""):
     rec = {"site": SITE, "arm": arm, "seed": seed, "tag": tag, "demo_only": True,
            "model": H.MODEL or "checkpoints/m12/TNg_s0/best.pt", "checkpoint_epoch": epoch,
            "max_drive_grade": GP / 100, "max_path_grade": max_path, "stairs_allowed": stairs, "guarantee_drivable": True,
-           "start": sp.tolist(), "start_source": "citadel (site config citadel_lonlat)",
-           "connect_to": ct.tolist(), "connect_to_source": "real access road (OSM vehicular ways) crossing the domain border"
-                                                            " (demo site; real network used as an input)",
+           "start": sp.tolist(), "start_source": st.cfg.get("start_label", "citadel") + " (site config)",
+           "connect_to": ct.tolist(), "connect_to_source": st.cfg.get("connect_note", "real access road (OSM vehicular ways) crossing the domain border"
+                                                            " (demo site; real network used as an input)"),
            "built": binfo, "region": REGION, "region_km2": float(mask4.sum() * 16 / 1e6),
            "region_rule": RIDGE if REGION == "ridge" else "site config city_limits ellipse", "region_slack_m": SLACK_M,
            "mains": {**mr.info, "terminals_xy": mr.terminals.tolist(), "kinds": mr.kinds, "reached": mr.reached.tolist()},
@@ -291,11 +323,22 @@ def real_graph(st):
     off = np.cumsum([0] + [len(g.nodes) for g in gs[:-1]])
     E = np.vstack([np.asarray(g.edges, int) + o for g, o in zip(gs, off)])
     C = np.r_[np.full(len(gs[0].edges), 2), np.full(len(gs[1].edges), 3)]    # real: vehicular = streets, paths = paths
+    if "connect_highways" in st.cfg:                       # arterial sites: OSM major / mid classes drawn as main roads
+        C[:len(gs[0].edges)] = np.minimum(np.asarray(gs[0].edge_class, int), 2)
     return N, E, C
 
 
 def earlier_graph():
-    """The M21 town plan from its city_r<r>c<c>.json tiles (tile r, c at (512 c, 512 r)); nodes merged at 0.05 m."""
+    """The M21 town plan from its city_r<r>c<c>.json tiles (tile r, c at (512 c, 512 r)); nodes merged at 0.05 m.
+    With "earlier" in the site config: that pickled plan (seed EARLIER_SEED), shifted into this domain."""
+    if "earlier" in CFG:
+        import pickle
+        e = CFG["earlier"]
+        g = pickle.loads((ROOT / e["pkl"]).read_bytes())["graphs"][(e["key"], EARLIER_SEED)]
+        x0 = round(CFG["centre_utm"][0] - CFG["L"] / 2)
+        y0 = round(CFG["centre_utm"][1] - CFG["L"] / 2)
+        N = np.asarray(g.nodes, float) + [e["origin_utm_sw"][0] - x0, e["origin_utm_sw"][1] - y0]
+        return N, np.asarray(g.edges, int), np.minimum(np.asarray(g.edge_class, int), 3)
     CL = {"major": 0, "mid": 1, "local": 2, "minor": 3}
     ids, nodes, edges, cls = {}, [], [], []
 
@@ -348,8 +391,24 @@ def figure(tag=""):
     x0, y0, x1, y1 = Cpoly.bounds
     pad = 250 if REGION == "ridge" else 120
     view = (x0 - pad, x1 + pad, y0 - pad, y1 + pad)
+    if REGION == "domain":
+        view = (-40, L + 40, -40, L + 40)
+    cstep = int(CFG.get("contour_step", 50))
+    lab_xy = []
+    if "labels" in CFG:
+        from pyproj import Transformer
+        tf = Transformer.from_crs(4326, st.crs, always_xy=True).transform
+        lab_xy = [(n, *np.subtract(tf(lo, la), (st.x0, st.y0))) for n, lo, la in CFG["labels"]]
     table = []
+    global EARLIER_SEED
     for seed in SEEDS:
+        if "earlier" in CFG:
+            EARLIER_SEED = seed
+            refs["earlier"] = earlier_graph()
+            import shapely
+            eN = refs["earlier"][0]
+            eC = shapely.intersection(Cpoly, shapely.box(*eN.min(0), *eN.max(0)))
+            ref_m["earlier"] = measures(*refs["earlier"], eC, F, float(eC.area / 1e6), z8)
         rv, rt = (json.loads(gzip.decompress(result_file(a, seed, tag).read_bytes())) for a in ("v6", "tngl"))
         ep = rt["checkpoint_epoch"]
         cklab = f"{'final' if tag == 'final' else 'preliminary'} checkpoint, epoch {ep}"
@@ -357,11 +416,15 @@ def figure(tag=""):
                   (f"(b) retrained TNgL locals ({cklab})", rt["graph"], rt["gen"], rt),
                   (f"(c) (b) + block closure", rt["closure"]["graph"], rt["closure"]["gen"], rt),
                   (EARLIER_LABEL, None, ref_m["earlier"], None), ("real OSM roads and paths", None, ref_m["real"], None)]
-        fig, axs = plt.subplots(2, 3, figsize=(21, 14))
+        fig, axs = plt.subplots(2, 3, figsize=(24, 16))
         for ax, (title, G, gm, rec) in zip(axs.ravel(), panels):
             ax.imshow(hs, extent=(-MARGIN, L + MARGIN, -MARGIN, L + MARGIN))
-            contours(ax, st, big, step=50, lw=0.25)
-            ax.plot(*Cpoly.exterior.xy, color="#f5c242", lw=1.4, ls="--")
+            contours(ax, st, big, step=cstep, lw=0.25)
+            for n_, lx, ly in lab_xy:
+                ax.text(lx, ly, n_, fontsize=12, weight="bold", ha="center", va="center", zorder=6, color="#111",
+                        bbox=dict(boxstyle="round,pad=0.2", fc="white", ec="none", alpha=0.75))
+            if REGION != "domain":
+                ax.plot(*Cpoly.exterior.xy, color="#f5c242", lw=1.4, ls="--")
             if G is not None:
                 N, E, C = (np.asarray(G[k]) for k in ("nodes", "edges", "cls"))
                 N, E = N.reshape(-1, 2), E.reshape(-1, 2).astype(int)
@@ -384,7 +447,7 @@ def figure(tag=""):
                          f"{gm['drivable_compliance_length']:.0%}", fontsize=10, loc="left")
         ax = axs[1, 2]
         ax.axis("off")
-        cols = ["(a) v6", "(b) TNgL", "(c) +clos.", "M21", "real"]
+        cols = ["(a) v6", "(b) TNgL", "(c) +clos.", "M17" if "earlier" in CFG else "M21", "real"]
         vals = [rv["gen"], rt["gen"], rt["closure"]["gen"], ref_m["earlier"], ref_m["real"]]
         cell = [[fmt.format(v.get(k) if fmt != "{:d}" else int(v.get(k, 0))) if v.get(k) is not None
                  and np.isfinite(float(v.get(k))) else "–" for v in vals] for k, _, fmt in ROWS]
@@ -395,23 +458,35 @@ def figure(tag=""):
         ax.legend(handles=[Line2D([], [], color=COL[0], lw=2.2, label="main roads (major / mid)"),
                            Line2D([], [], color=COL[2], lw=0.9, label="local streets (earlier: 'local')"),
                            Line2D([], [], color=COL[3], lw=0.8, label="paths / stairs (earlier: 'minor'; real: footpaths)"),
-                           Line2D([], [], color="#f5c242", lw=1.4, ls="--", label="city limits"),
-                           Line2D([], [], ls="", marker="*", ms=12, mfc="#f1c40f", mec="k", label="start (citadel)"),
+                           *([] if REGION == "domain" else [Line2D([], [], color="#f5c242", lw=1.4, ls="--", label="city limits")]),
+                           Line2D([], [], ls="", marker="*", ms=12, mfc="#f1c40f", mec="k", label=f"start ({START_LAB})"),
                            Line2D([], [], ls="", marker="s", mfc="#f1c40f", mec="k",
-                                  label="connect_to (real access road at the border)"),
+                                  label=CONNECT_LAB),
                            Line2D([], [], ls="", marker="o", mfc="#f1c40f", mec="k", label="built-up target")],
                   loc="lower left", fontsize=9.5, frameon=False)
+        if REGION == "domain":
+            ax.text(0.0, 1.0, f"Measures inside the whole {L:,.0f} m domain minus water ({land:.2f} km²).\n"
+                    "Real: OSM vehicular + service ways (trunk / primary / secondary red), footways and paths green.\n"
+                    f"Earlier plan: M17 KAIST campus city (1,536 m, real arterials given, no grade cap), seed {seed};\n"
+                    "its measures over its own 1,536 m square only. Grade, path share and pieces: whole network.",
+                    fontsize=10, va="top", transform=ax.transAxes)
         rlab = (f"ridge limits ({land:.2f} km²: > 2,300 m, slope < 55 %, ≤ 700 m from the citadel; demo choice by eye)"
                 if REGION == "ridge" else f"old ellipse city limits ({land:.2f} km²)")
-        ax.text(0.0, 1.0, f"Measures inside the {rlab}.\nReal Machu Picchu: footpaths only inside;\n"
+        if REGION != "domain":
+          ax.text(0.0, 1.0, f"Measures inside the {rlab}.\nReal Machu Picchu: footpaths only inside;\n"
                 "earlier M21 plan: streets of the M21 town crop (no grade cap; 'minor' = class 3).\nGrade, path share and pieces: whole network (generated: after cropping to the limits;\nM21: whole town crop; real: whole 2,048 m domain).",
                 fontsize=9, va="top", transform=ax.transAxes)
-        fig.suptitle(f"Machu Picchu, {'RIDGE LIMITS' if REGION == 'ridge' else 'old ellipse limits'}, M22 hierarchical generator, seed {seed} (DEMO, not evaluation). Max drive "
+        if REGION == "domain":
+          fig.suptitle(f"{CFG['short']} ({L:,.0f} m square), M22 hierarchical generator, seed {seed} (DEMO, not evaluation).\nMax drive "
+                       f"grade 12 %, stairs allowed (≤ 35 %); start = {START_LAB}; connect_to = where the real arterials cross the "
+                       f"domain border (real network used as an input)", fontsize=14)
+        else:
+          fig.suptitle(f"Machu Picchu, {'RIDGE LIMITS' if REGION == 'ridge' else 'old ellipse limits'}, M22 hierarchical generator, seed {seed} (DEMO, not evaluation). Max drive "
                      f"grade 12 %, stairs allowed (≤ 35 %); start = citadel; connect_to = where the real Hiram Bingham road "
                      f"enters the domain", fontsize=13)
         fig.tight_layout()
-        out = OUT / f"machu_hier_{REGION}_s{seed}{'_' + tag if tag else ''}.png"
-        fig.savefig(out, dpi=150)
+        out = OUT / f"{PREFIX}_hier_{REGION}_s{seed}{'_' + tag if tag else ''}.png"
+        fig.savefig(out, dpi=150 if REGION != "domain" else 200)
         plt.close(fig)
         print(out)
         for lab, v in zip(cols, vals):
@@ -419,7 +494,7 @@ def figure(tag=""):
                           **{k: v.get(k) for k, _, _ in ROWS}})
     import pandas as pd
     D = pd.DataFrame(table)
-    D.to_csv(OUT / f"machu_hier_numbers_{REGION}{'_' + tag if tag else ''}.csv", index=False)
+    D.to_csv(OUT / f"{PREFIX}_hier_numbers_{REGION}{'_' + tag if tag else ''}.csv", index=False)
     print(D.groupby("arm", sort=False)[[k for k, _, _ in ROWS]].mean().T.to_string())
 
 

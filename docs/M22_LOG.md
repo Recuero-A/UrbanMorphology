@@ -825,3 +825,19 @@ Figures (3:2): `outputs/m22/hier/machu/machu_hier_{ridge,ellipse}_s{1,2,3}_preli
     nohup sh scripts/m22_hier_site_final.sh > outputs/m22/hier/machu/final.log 2>&1 &
 
 This watcher was started on the server at the end of this session (pgrep -af m22_hier_site_final). Then copy `outputs/m22/hier/machu/*final*` back and log the result here.
+
+
+## Local-street retraining result (training finished 19 Dec; read 22 Dec 2026)
+
+TNgL_s0: 30 epochs, validation NLL 48.0 → 21.7 per tile (best epoch 29). 30 validation towns × 2 seeds, pre-registered reading (median relative error vs real; lower is better):
+
+| Arm | junctions/km² error | main-to-main link share error | blocks/km² error | dead-end share error | km/km² error | drive ≤ 12 % |
+|---|---|---|---|---|---|---|
+| v6 (old street model) | 0.77 | 0.51 | 0.82 | 0.39 | 0.45 | 100 % |
+| retrained | 0.58 | 0.60 | 0.76 | 1.25 | 0.33 | 100 % |
+| retrained + block closure | 0.52 | 0.42 | 0.73 | 0.42 | 0.34 | 100 % |
+
+Medians (real): junctions/km² v6 118, retrained 38, closure 48 (real 64); link share 0.45 / 0.28 / 0.35 (0.81); blocks/km² 44 / 9 / 14 (26); km/km² 16.7 / 8.5 / 8.9 (12.0).
+Readings, by the rule fixed in advance: retrained vs v6 = **mixed** (junction error down, link-share error up); block closure vs retrained = **better** (both down).
+Plain reading: v6 over-builds (twice the real junction density); the retrained model under-builds (about 60 % of real junctions, a third of real blocks) and links main roads less. Block closure helps on every measure but does not reach real values. Drive-grade compliance is 100 % in every arm.
+Demos with the final checkpoint: Machu Picchu (ridge limits) unchanged, almost no streets: a walking town under a car-only rule (outputs/m22/hier/machu/*final*). KAIST + Gung-dong + Eoeun-dong: the preliminary checkpoint (epoch 2) gives a plausible town (junctions/km² 256 vs real 208, blocks 85 vs 165, drive ≤ 12 % 100 %); the final-checkpoint rerun was launched 22 Dec (scripts/m22_hier_kaist_final.sh; the script had not been synced to the server on 19 Dec).

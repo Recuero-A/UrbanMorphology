@@ -1,0 +1,26 @@
+/media/sdd6/antonio_urbanmorph/UrbanismProject/outputs/m22/hier/machu/machu_hier_ridge_s1_final.png
+/media/sdd6/antonio_urbanmorph/UrbanismProject/outputs/m22/hier/machu/machu_hier_ridge_s2_final.png
+/media/sdd6/antonio_urbanmorph/UrbanismProject/outputs/m22/hier/machu/machu_hier_ridge_s3_final.png
+arm                             (a) v6   (b) TNgL  (c) +clos.         M21       real
+junctions_per_km2            16.249383  17.874321   19.499259  214.491849  97.496295
+km_per_km2                    7.336543   7.691674    7.852271   29.118388  16.929687
+dead_end_link_share           0.500000   0.500000    0.466667    0.109890   0.300000
+blocks_per_km2                0.000000   0.000000    1.624938   97.496295  43.873333
+main_link_share               0.000000   0.000000    0.000000    0.982814   0.000000
+drivable_compliance_length    1.000000   1.000000    1.000000    0.219797   0.487888
+all_edges_within_cap_length   0.997280   0.995716    0.995746    0.193763   0.312317
+path_share_length             0.002720   0.004284    0.004254    0.451251   0.618971
+drivable_pieces               1.000000   1.000000    1.000000  154.000000   2.000000
+/media/sdd6/antonio_urbanmorph/UrbanismProject/outputs/m22/hier/machu/machu_hier_ellipse_s1_final.png
+/media/sdd6/antonio_urbanmorph/UrbanismProject/outputs/m22/hier/machu/machu_hier_ellipse_s2_final.png
+/media/sdd6/antonio_urbanmorph/UrbanismProject/outputs/m22/hier/machu/machu_hier_ellipse_s3_final.png
+arm                            (a) v6   (b) TNgL  (c) +clos.         M21       real
+junctions_per_km2            6.073722  15.417909   16.352328   93.208271  25.930120
+km_per_km2                   8.203903  10.426303   10.454205   18.977598   8.851502
+dead_end_link_share          0.527820   0.536481    0.484859    0.265306   0.240506
+blocks_per_km2               0.000000   0.934419    0.934419   32.237447  16.118724
+main_link_share              0.000000   0.024012    0.023884    0.588224   0.000000
+drivable_compliance_length   1.000000   1.000000    1.000000    0.219797   0.487888
+all_edges_within_cap_length  0.989021   0.977851    0.977908    0.193763   0.312317
+path_share_length            0.010979   0.022149    0.022092    0.451251   0.618971
+drivable_pieces              1.000000   2.000000    2.000000  154.000000   2.000000
