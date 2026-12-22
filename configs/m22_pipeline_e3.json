@@ -1,0 +1,14 @@
+{
+ "note": "M22 E3 (docs/M22_LOG.md protocol 5 Dec 2026 + E3 amendment A, 23 Dec 2026): control satisfaction and realism of the hierarchical generator (v2 mains + TNgL_s0 final + block closure), 71 towns x 2 seeds x 10 settings + 10 repeats.",
+ "stages": [
+  {
+   "name": "e3",
+   "script": "scripts/m22_e3.py",
+   "pending": true,
+   "summarize": true,
+   "python": "/media/sdd6/antonio_urbanmorph/venv/bin/python",
+   "nice": 10,
+   "env": {}
+  }
+ ]
+}

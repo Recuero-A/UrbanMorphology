@@ -913,3 +913,79 @@ Next step suggestion (not done): growing locals from the citadel inside the limi
 stage) and a stairs-friendly guide (prefer climbing links) would be needed for a convincing walking town.
 Figures (3:2): `outputs/m22/hier/machu/machu_hier_{ridge,ellipse}_s{1,2,3}_walking.png`; numbers
 `machu_hier_numbers_{ridge,ellipse}_walking.csv`.
+
+
+## E3 amendment A (23 Dec 2026; written and committed before any E3 run)
+
+E3 runs as fixed in "Hierarchical generator (E3 prep), design and protocol" (5 Dec), with the v2 declared grade measure
+(19 Dec) and the two added realism measures (19 Dec). The success / failure / inconclusive definitions are **not
+changed**. This entry resolves ambiguities and adds the PI's extra controls; every addition is reported as such.
+
+1. **Generator.** v2 main roads + **retrained TNgL_s0, final checkpoint** (`checkpoints/m22/TNgL_s0/best.pt`, epoch 29,
+   md5 4ed04118…) + v2 guarantee pass. **Primary arm = retrained + block closure** (the 22 Dec reading favoured it);
+   retrained without closure is reported too. (The 5 Dec text was written for TNg_s0 without training; the retrained
+   model replaced it by the 19 / 22 Dec decisions. The reading is the same.)
+2. **Towns.** Protocol set = 26 M20 train-H towns + the first 24 E1 primary towns (`configs/m22_e2_e1_ids.txt`) in
+   sha256(id, UTF-8) hex order (the E2 fold order): DUC_8491, DUC_1539, DUC_2524, DUC_2328, UC_4340, DUC_7569,
+   DUC_1397, DUC_9691, DUC_28392, DUC_7744, UC_2356, DUC_3875, DUC_14598, DUC_26560, DUC_73623, DUC_20554, DUC_20018,
+   DUC_10663, DUC_3796, DUC_3591, DUC_13124, DUC_8654, DUC_18937, DUC_3684. **Added:** the 21 M20 train-flat towns of
+   the frozen E2 set, because rule F1 asks for a flat band and the protocol set has none; reported separately, **not**
+   in the pooled reading. Seeds 1, 2. E0's 2,048 m crop. Nothing sealed or held out (no M12 test, M15 held-out metros,
+   M17 holdout, hold-H, study-H, dev-H P2, hold-H2 or `sealed/`).
+   **Disclosure:** TNgL was trained on E2 folds 1–4, so 39 of the 50 protocol towns (and 16 of 21 flat) are its
+   training towns; only fold 0 (11 + 5 towns) is unseen. Realism here is partly in-sample; fold 0 is reported apart.
+   The protocol already says: descriptive development numbers, no paper claim from training towns.
+3. **Control settings** (one control changed at a time from the default; default = max drive grade 12 %, stairs allowed,
+   max path grade 35 %, guarantee drivable, GHSL built-up density, default start, connect_to = real main roads crossing
+   the crop border (flagged), region = crop):
+   * `base` (default); pass variants on the same local stage: `stairs_off`, `path20` (max path grade 20 %), `guar_off`;
+   * `g8`, `g16` (max drive grade 8 / 16 %; protocol);
+   * density map: `dens_half` (0.5 × built share), `dens_double` (min(1, 2 × share)), `dens_split` (west half
+     min(1, 2 × share), east half 0.5 × share); the painted map feeds every use of built-up (main-road targets and cost,
+     local guide, TNgL built-up channel);
+   * `start_moved`: the default start mirrored through the crop centre, clipped to [200, 1,848] m, then the nearest
+     routable land cell (the smoke showed a mirrored start in the sea);
+   * `region_hex`: a regular hexagon, circumradius 850 m, centred on the crop; density 0 outside; connect_to projected
+     onto its border (24 m inside); all routers (mains, reroutes, connectors, block closure) restricted to it (new
+     optional `allowed` grid in `main_roads.Router` / `route_mains`; default None = unchanged); local edges with an end
+     outside are removed;
+   * `connect_mid`: connect_to = the four crop-side midpoints (8 m inside);
+   * `walking`: mode="walking" as designed on 22 Dec (that entry says E3 tests it): guide steep penalty at the path cap,
+     `guarantee_walking`, block closure on foot;
+   * `rep`: `base` seed 1 rerun on 10 towns (first 5 train-H, first 5 E1) for the same-seed identity check.
+4. **Satisfaction (hard; expected 100 % of runs).** Drivable edges (mains, local, connectors, closures) ≤ max drive grade
+   on the declared measure (all runs); paths ≤ max path grade (stairs allowed); no path edge when stairs are not allowed;
+   guarantee on: every drivable component contains a main edge; start: the snapped start cell centre within 1 m of a
+   network edge; every connect_to the router reached within 1 m of the network (unreachable ones are counted and
+   reported, not failures, as in the protocol); region: 0 m of any edge more than 1 m outside the hexagon; walking:
+   every piece reachable on foot from the mains; same seed → identical graph. Descriptive: one drivable piece, guarantee
+   off gives > 1 piece, different seeds → different graphs.
+5. **Density following (soft control).** Protocol measure: Spearman between the painted density and generated street km
+   per cell, per run; cells of **256 m** (8 × 8; 250 m does not divide the 2,048 m crop), cells with < 50 % water (and,
+   in `region_hex`, centre inside). Real reference: the same Spearman for GHSL vs real streets. Added paired test against
+   `base` (same town, seed): `dens_half` lowers and `dens_double` raises generated km in the region; `dens_split` raises
+   the west/east km ratio. Reading: **follows** if ≥ 80 % of pairs move in the commanded direction, **partial** 50–80 %,
+   **does not follow** < 50 %.
+6. **Realism** on the crop ∩ settlement polygon (`region_hex`: ∩ hexagon), real OSM vehicular on the same region:
+   junctions/km², street km/km², dead-end link share, blocks/km², main-to-main link share (E0 code and the 19 Dec code),
+   main-road share, street-grade distribution = 8 m pieces on the declared measure, length-weighted share > 12 % and
+   > 20 %. Per town mean of seeds; relative error |gen − real| / max(real, floor) as in v7.
+7. **Reading (unchanged, made concrete).** On `base` default, primary arm, the 50 protocol towns: success = drive-grade
+   and connectivity (connected to mains, start, reachable connect_to) controls at 100 % over all runs of all settings AND
+   median junctions/km² and median dead-end share inside the real towns' IQR (same 50 towns) AND median |gen − real|
+   junctions/km² < E0 class-masked; failure = any of those controls < 100 % OR median |gen − real| > E0 full A0;
+   otherwise inconclusive. E0 references (committed `outputs/m22/e0/e0_runs.csv` at 5274e6d, per-town mean of seeds,
+   E0's 4 towns): class-masked **142.5**, full A0 **156.1** junctions/km². Same reading reported for the retrained arm.
+8. **Robustness** (base default, both arms): sets train-H / E1 / flat; slope bands flat / A / B; protocol 50 without BRA
+   and without ITA (towns dropped from the evaluation; TNgL is not retrained without them, and the C1 training arms are
+   not run for E3: they would need a retraining); C1 country-capped weighted medians (≤ 20 % per country); D1 outline
+   density terciles (cuts 8.62 / 11.91) and D1 cells. **D1 counts** (protocol 50): low-A 20, mid-A 16, high-A 9,
+   low-B 3, mid-B 1, high-B 1; flat 21: low 3, mid 3, high 15. Cell-level claims only for low-A, mid-A and high-flat
+   (n ≥ 15); band B (5 towns) is descriptive only. Fold 0 vs folds 1–4.
+9. **Run.** Lab server nlpgpu7, CPU venv, `scripts/m22_runner.py` with its own pipeline (`configs/m22_pipeline_e3.json`,
+   run dir `outputs/m22/run_e3`), nice 10, ≤ 18 cores. 1,430 jobs (71 towns × 2 seeds × 10 settings + 10 repeats);
+   estimated 3–4 min each → about 5–6 h. One look; crashed jobs are retried by the runner with the same seed; a job
+   failing three times is reported missing. Code: `scripts/m22_e3.py`, `scripts/m22_e3_summary.py`; `m22_hier.py`
+   unchanged (md5 a0f09102…). Smoke (round cap 150, 2 towns, `outputs/m22/e3_smoke`, not results) checked the code
+   only. Example-figure towns, fixed rule: per set (train-H, E1), the town with the median base junctions/km² error,
+   seed 1.

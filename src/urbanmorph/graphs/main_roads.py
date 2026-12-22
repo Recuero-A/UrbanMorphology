@@ -131,7 +131,8 @@ def position_factor(z, water, dens, P: MainParams):
 class Router:
     """Capped 32-neighbour grid graph (declared grade measure) with the hand cost x a per-cell factor."""
 
-    def __init__(self, z, water, max_grade, factor=None):
+    def __init__(self, z, water, max_grade, factor=None, allowed=None):
+        """allowed: optional (H, W) bool grid (M22 E3 region control): steps with an end cell outside it do not exist."""
         from scipy.sparse import coo_matrix
         from scipy.sparse.csgraph import connected_components
         H, W = z.shape
@@ -147,6 +148,8 @@ class Router:
             B = (slice(ra + dr, rb + dr), slice(ca + dc, cb + dc))
             g = seg_grades(z, xy[A].reshape(-1, 2), xy[B].reshape(-1, 2)).reshape(rb - ra, cb - ca)
             ok = np.isfinite(g) & (g <= max_grade - MARGIN)
+            if allowed is not None:
+                ok &= allowed[A] & allowed[B]
             cst = ln * (1 + (g / G0) ** 2) * np.where(water[A] | water[B], WATER_X, 1.0) * 0.5 * (fac[A] + fac[B])
             a, b = idx[A][ok], idx[B][ok]
             I += [a, b]
@@ -270,13 +273,15 @@ def _runs(paths):
     return runs
 
 
-def route_mains(z, water, dens=None, region=None, start_points=None, connect_to=None, params: MainParams | None = None):
-    """The main network. z, water, dens, region: 8 m grids over [0, L]^2 (row 0 north). Points in metres."""
+def route_mains(z, water, dens=None, region=None, start_points=None, connect_to=None, params: MainParams | None = None,
+                allowed=None):
+    """The main network. z, water, dens, region: 8 m grids over [0, L]^2 (row 0 north). Points in metres.
+    allowed (optional, M22 E3 region control): routes stay on these cells (Router(allowed=...)); default: anywhere."""
     P = params or MainParams()
     H, W = z.shape
     region = np.ones((H, W), bool) if region is None else region
     dens = np.zeros((H, W)) if dens is None else dens
-    R = Router(z, water, P.max_drive_grade, factor=position_factor(z, water, dens, P))
+    R = Router(z, water, P.max_drive_grade, factor=position_factor(z, water, dens, P), allowed=allowed)
     tg, tinfo = built_targets(dens, region, P)
     T = []
     if start_points is not None and len(start_points):
