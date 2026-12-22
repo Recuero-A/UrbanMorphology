@@ -841,3 +841,75 @@ Medians (real): junctions/km² v6 118, retrained 38, closure 48 (real 64); link 
 Readings, by the rule fixed in advance: retrained vs v6 = **mixed** (junction error down, link-share error up); block closure vs retrained = **better** (both down).
 Plain reading: v6 over-builds (twice the real junction density); the retrained model under-builds (about 60 % of real junctions, a third of real blocks) and links main roads less. Block closure helps on every measure but does not reach real values. Drive-grade compliance is 100 % in every arm.
 Demos with the final checkpoint: Machu Picchu (ridge limits) unchanged, almost no streets: a walking town under a car-only rule (outputs/m22/hier/machu/*final*). KAIST + Gung-dong + Eoeun-dong: the preliminary checkpoint (epoch 2) gives a plausible town (junctions/km² 256 vs real 208, blocks 85 vs 165, drive ≤ 12 % 100 %); the final-checkpoint rerun was launched 22 Dec (scripts/m22_hier_kaist_final.sh; the script had not been synced to the server on 19 Dec).
+
+
+## Walking-town setting (design, 22 Dec 2026; approved by the user; written before any code change)
+
+Reason: Machu Picchu is a walking town (inside the ridge limits the real network is 100 % footpaths and stairs), but the
+guarantee pass deletes every local street steeper than the 12 % drive cap, so almost nothing is generated there.
+**Control** (user setting, API/CLI): `mode="walking"` (default `mode="car"`, unchanged). In walking mode:
+* **cars are guaranteed only on the main roads** (and the access road to connect_to): mains keep the 12 % drive cap and
+  the hard validator (a main edge over the cap still fails the job);
+* **local streets** (learned stage) are kept as drivable streets only if ≤ the drive cap AND drivably connected to the
+  mains; otherwise they are kept as **paths** when their grade is ≤ the max path grade (default 35 %), marked as
+  **stairs** when above the stairs threshold (default 20 %; stairs are derived from the declared grade measure, so every
+  panel, including real OSM, is marked by the same rule), rerouted under the path cap if steeper (detour ≤ 4 × length +
+  100 m), and deleted only if neither works;
+* the local stage's guide uses the path cap instead of the drive cap for its steep penalty (else it avoids the slopes the
+  setting is meant to allow);
+* **connectivity guarantee**: every piece is reachable **on foot** from the main network; pieces may join through
+  walking connectors capped at the path grade (same router and declared measure, ≤ 250 m / ≤ 600 m for pieces with
+  ≥ 500 m), pieces that cannot join are removed; block closure (when used) joins dead ends with walking-capped paths;
+* **measures**: drivable-only measures (drive ≤ 12 %, drivable pieces) are reported on the drivable network (mains +
+  kept streets); new pedestrian measures: path km/km² (inside the limits), stairs share of path length, share of pieces
+  reachable on foot (before the removal step) and path grade compliance (path length ≤ max path grade).
+Default (car) behaviour is not changed; a check runs one training town seed in car mode before and after the change and
+requires bit-identical graphs. This is a **demo / control feature**, not a new evaluation result: E3 will test it like
+the other controls (max drive grade, stairs allowed, density cap) and its readings are not changed by this entry.
+First use: Machu Picchu ridge limits and ellipse, final TNgL checkpoint, arms retrained and retrained + block closure,
+both in walking mode, seeds 1–3 (server, ≤ 6 cores, nice 19).
+
+
+## Walking-town setting: implementation and Machu Picchu result (22–23 Dec 2026; demo only, not evaluation)
+
+Code: `scripts/m22_hier.py` (`guarantee_walking`, `walk_measures`, `block_closure(..., walk=True)`, `STAIRS_GRADE` 0.20),
+`scripts/m22_hier_site.py` (arm `walk`, commands `walk` and `figure_walk`; car arms unchanged). As designed above, plus
+one addition: after cropping to the limits, pieces no longer reachable on foot from the mains are removed again.
+**Default unchanged:** UC_1376 seed 1, 12 % cap, run with the committed m22_hier.py and with the new one on the server:
+graph (1,555 edges), measures and pass report identical (bit-for-bit JSON equality).
+Runs: server nlpgpu7, final TNgL checkpoint (`outputs/m22/hier/machu/TNgL_final.pt`, epoch 29), 3 processes, nice 19,
+seeds 1–3, ~1–2 min per run. Panel (c) is the earlier car-mode final run of the same checkpoint (retrained + block closure).
+
+Mean of 3 seeds (measures inside the limits; drive grade, path share and pieces over the whole network; stairs = path
+grade > 20 % on the declared measure, the same rule for every column):
+
+| region | arm | junctions/km² | km/km² | dead-end | blocks/km² | path km/km² | stairs share of paths | paths ≤ 35 % | drive ≤ 12 % | drivable pieces | pieces reachable on foot before removal |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| ridge | walking, retrained | 19 | 7.8 | 0.45 | 0 | 1.4 | 9 % | 100 % | 100 % | 1 | 18 % |
+| ridge | walking + closure | 26 | 7.9 | 0.32 | 0 | 1.6 | 9 % | 100 % | 100 % | 1 | 18 % |
+| ridge | car + closure (earlier) | 19 | 7.9 | 0.47 | 2 | 0.2 | 0 % | 100 % | 100 % | 1 | – |
+| ridge | earlier M21 | 214 | 29.1 | 0.11 | 97 | 16.6 | 65 % | 58 % | 22 % | 154 | – |
+| ridge | real OSM | 97 | 16.9 | 0.30 | 44 | 16.9 | 60 % | 64 % | 49 % | 2 | – |
+| ellipse | walking, retrained | 34 | 16.3 | 0.48 | 3 | 8.4 | 14 % | 100 % | 100 % | 1 | 8 % |
+| ellipse | walking + closure | 39 | 16.5 | 0.37 | 5 | 8.7 | 14 % | 100 % | 100 % | 1 | 8 % |
+| ellipse | car + closure (earlier) | 16 | 10.5 | 0.48 | 1 | 0.2 | 35 % | 100 % | 100 % | 2 | – |
+| ellipse | earlier M21 | 93 | 19.0 | 0.27 | 32 | 8.6 | 65 % | 58 % | 22 % | 154 | – |
+| ellipse | real OSM | 26 | 8.9 | 0.24 | 16 | 5.1 | 60 % | 64 % | 49 % | 2 | – |
+
+Verdict (all 6 figures looked at):
+* **The setting works as a control**: mains stay 100 % ≤ 12 % and one drivable piece; every kept path is ≤ 35 %; every
+  kept piece is reachable on foot. On the ellipse, path length goes from 0.2 to 8.4 km/km² (real 5.1), so the generator
+  no longer deletes the slopes.
+* **Ridge: still almost empty** (path 1.4 vs real 16.9 km/km², no blocks). The bottleneck is no longer the grade rule:
+  the learned local stage grows only 0.9–2 km of streets in the domain and most of it lies outside the 0.21 km² ridge
+  (175–380 edges cropped per run); of the pieces inside, only 18 % can reach the mains on foot (most are shorter than
+  the 150 m minimum for a connector) and are removed. Walking mode cannot add streets the model does not propose.
+* **Ellipse: more fabric, wrong shape.** Paths are long parallel lines along the contours (dead-end share 0.48, blocks
+  3–5 vs real 16), with few climbing links; real Machu paths climb the ridge as stairs (60 % of real path length is
+  > 20 %, ours 14 %). Denser than real (34 vs 26 junctions/km², 16 vs 9 km/km²). The earlier M21 plan still looks more
+  like a town (blocks, climbing stairs) but is not drivable (22 % of drivable length within 12 %, 154 pieces).
+* Block closure on foot adds a few links (dead-end share 0.45 → 0.32 ridge) but almost no blocks.
+Next step suggestion (not done): growing locals from the citadel inside the limits (start points as seeds of the local
+stage) and a stairs-friendly guide (prefer climbing links) would be needed for a convincing walking town.
+Figures (3:2): `outputs/m22/hier/machu/machu_hier_{ridge,ellipse}_s{1,2,3}_walking.png`; numbers
+`machu_hier_numbers_{ridge,ellipse}_walking.csv`.

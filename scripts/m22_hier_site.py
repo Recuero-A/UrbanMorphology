@@ -70,6 +70,7 @@ PLANNED_BUILT = float(CFG.get("planned_built", PLANNED_BUILT))   # KAIST: 0 (GHS
 START_LAB = CFG.get("start_label", "citadel")
 CONNECT_LAB = ("connect_to (real arterials at the border)" if "connect_highways" in CFG
                else "connect_to (real access road at the border)")
+MAX_PATH = 0.35
 RIDGE = dict(z_min=2300.0, slope_max=0.55, sigma_m=32.0, radius_m=700.0)
 
 
@@ -230,7 +231,29 @@ def controls(N, E, C, z8, cap=GP / 100):
 def measures(N, E, C, Cpoly, F, land, z8):
     import m22_e0_diagnosis as E0
     import m22_hier as H
-    return {**E0.measure(N, E, C, Cpoly, F, land), **H.added_measures(N, E, C, Cpoly, land), **controls(N, E, C, z8)}
+    m = {**E0.measure(N, E, C, Cpoly, F, land), **H.added_measures(N, E, C, Cpoly, land), **controls(N, E, C, z8)}
+    return {**m, **walk_extra(N, E, C, z8, m, land)}
+
+
+def walk_extra(N, E, C, z8, m, land):
+    """Pedestrian measures (walking-town setting; computed for every panel by the same rule): path km/km2 inside the
+    region, stairs share of path length (grade > H.STAIRS_GRADE on the declared measure), path grade compliance."""
+    import m22_hier as H
+    N, E, C = np.asarray(N, float).reshape(-1, 2), np.asarray(E, int).reshape(-1, 2), np.asarray(C, int)
+    if not len(E):
+        return {"path_km_per_km2": 0.0, "stairs_share_of_paths": 0.0, "path_grade_compliance": 1.0}
+    w = H.walk_measures(N, E, C, H.edge_grades(N, E, z8), GP / 100, MAX_PATH)
+    return {"path_km_per_km2": float(m.get("km_3", 0.0)) / land if land else np.nan,
+            "stairs_share_of_paths": w["stairs_share_of_paths"], "path_grade_compliance": w["path_grade_compliance"]}
+
+
+def prune_on_foot(N, E, C):
+    """Walking mode, after cropping to the limits: pieces no longer reachable on foot from the mains are removed."""
+    import m22_hier as H
+    lab, _ = H.components(N, E)
+    ml = set(lab[E[np.isin(C, (0, 1))].ravel()].tolist())
+    off = ~np.isin(lab[E[:, 0]], list(ml))
+    return E[~off], C[~off], int(off.sum())
 
 
 # ---------------------------------------------------------------- one job
@@ -249,7 +272,8 @@ def run(arm, seed, ckpt="", tag=""):
     L = st.L
     H.E0CROP = L
     epoch = None
-    if arm == "tngl":
+    walking = arm == "walk"                          # walking-town setting (mode="walking"): retrained TNgL locals
+    if arm in ("tngl", "walk"):
         if not ckpt:
             raise SystemExit("arm tngl needs --ckpt")
         H.MODEL = ckpt
@@ -269,7 +293,8 @@ def run(arm, seed, ckpt="", tag=""):
         raise SystemExit(f"validator: {(mg > P.max_drive_grade).sum()} main edges over the cap")
     t1 = time.time()
     dsm = ndimage.gaussian_filter(d8.astype(float), 100 / 8.0, mode="nearest")
-    guide = {"z": z8, "dens": dsm, "cap": GP / 100}
+    max_path = MAX_PATH
+    guide = {"z": z8, "dens": dsm, "cap": max_path if walking else GP / 100}
     if H.MODEL:
         dom["built"] = d4
     sm = H.local_sampler(SITE, seed, dom, anchor, guide)
@@ -281,17 +306,24 @@ def run(arm, seed, ckpt="", tag=""):
     Cg = np.asarray(gj["cls"], int)
     Eg, Cg, cut0 = crop_region(N, Eg, Cg, mask4, L)
     given = np.isin(Cg, (0, 1))
-    stairs, max_path = True, 0.35
-    N, E2_, C2, _, rep = H.guarantee(N, Eg, Cg, given, GP / 100, max_path, stairs, True, z8, w8)
+    stairs = True
+    if walking:
+        N, E2_, C2, _, rep = H.guarantee_walking(N, Eg, Cg, given, GP / 100, max_path, z8, w8)
+    else:
+        N, E2_, C2, _, rep = H.guarantee(N, Eg, Cg, given, GP / 100, max_path, stairs, True, z8, w8)
     conn = rep.pop("connectors")
     E2_, C2, cut1 = crop_region(N, E2_, C2, mask4, L)
+    if walking:
+        E2_, C2, rep["removed_unreachable_after_crop"] = prune_on_foot(N, E2_, C2)
     rep["cropped_outside_limits"] = cut0 + cut1
     Cpoly = limits_poly(mask4, L)
     F = field(big, mask4, L)
     land = float(Cpoly.area / 1e6)
     rec = {"site": SITE, "arm": arm, "seed": seed, "tag": tag, "demo_only": True,
            "model": H.MODEL or "checkpoints/m12/TNg_s0/best.pt", "checkpoint_epoch": epoch,
-           "max_drive_grade": GP / 100, "max_path_grade": max_path, "stairs_allowed": stairs, "guarantee_drivable": True,
+           "max_drive_grade": GP / 100, "max_path_grade": max_path, "stairs_allowed": stairs,
+           "mode": "walking" if walking else "car", "stairs_grade": H.STAIRS_GRADE if walking else None,
+           "guarantee_drivable": not walking, "guarantee_on_foot": walking,
            "start": sp.tolist(), "start_source": st.cfg.get("start_label", "citadel") + " (site config)",
            "connect_to": ct.tolist(), "connect_to_source": st.cfg.get("connect_note", "real access road (OSM vehicular ways) crossing the domain border"
                                                             " (demo site; real network used as an input)"),
@@ -301,9 +333,11 @@ def run(arm, seed, ckpt="", tag=""):
            "pass": rep, "connectors": conn, "guide": H.GUIDE,
            "gen": measures(N, E2_, C2, Cpoly, F, land, z8),
            "graph": {"nodes": N.tolist(), "edges": E2_.tolist(), "cls": C2.tolist()}, "closure": None}
-    if arm == "tngl":
-        Nc, Ec, Cc, crep = H.block_closure(N, E2_, C2, GP / 100, z8, w8)
+    if arm in ("tngl", "walk"):
+        Nc, Ec, Cc, crep = H.block_closure(N, E2_, C2, max_path if walking else GP / 100, z8, w8, walk=walking)
         Ec, Cc, crep["cropped_outside_limits"] = crop_region(Nc, Ec, Cc, mask4, L)
+        if walking:
+            Ec, Cc, crep["removed_unreachable_after_crop"] = prune_on_foot(Nc, Ec, Cc)
         rec["closure"] = {"report": crep, "gen": measures(Nc, Ec, Cc, Cpoly, F, land, z8),
                           "graph": {"nodes": Nc.tolist(), "edges": Ec.tolist(), "cls": Cc.tolist()}}
     rec.update(mains_s=t1 - t0, locals_s=t2 - t1, seconds=time.time() - t0, rounds_used=int(sm._rounds),
@@ -498,8 +532,131 @@ def figure(tag=""):
     print(D.groupby("arm", sort=False)[[k for k, _, _ in ROWS]].mean().T.to_string())
 
 
-def run_all(ckpt, tag, workers):
-    jobs = [(a, s) for s in SEEDS for a in ("v6", "tngl")]
+WROWS = ROWS[:5] + [("drivable_compliance_length", "drive grade ≤ 12 % (drivable length)", "{:.1%}"),
+                    ("path_km_per_km2", "path km / km² (in limits)", "{:.1f}"),
+                    ("stairs_share_of_paths", "stairs share of paths (> 20 %)", "{:.0%}"),
+                    ("path_grade_compliance", "paths ≤ 35 % (length)", "{:.1%}"),
+                    ("path_share_length", "path share (length)", "{:.0%}"), ("drivable_pieces", "drivable pieces", "{:d}"),
+                    ("on_foot", "pieces reachable on foot", "{:.0%}")]
+STAIRS_COL = "#d35400"
+
+
+def figure_walk(tag="final"):
+    """Walking-town figures (3:2): (a) retrained walking, (b) + block closure walking, (c) car mode (b)+closure of the
+    same checkpoint, (d) earlier M21 plan, (e) real OSM, (f) numbers. Paths green, stairs (path grade > 20 %) orange."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    import m22_hier as H
+    from matplotlib.collections import LineCollection
+    from matplotlib.lines import Line2D
+    from urbanmorph.graphs.main_roads import grid_from_domain
+    from site_benchmark import MARGIN, contours, hillshade
+    st, big, mask4, _ = site_inputs()
+    L = st.L
+    z8, _ = grid_from_domain(big["elev"], big["water"], L)
+    Cpoly = limits_poly(mask4, L)
+    F = field(big, mask4, L)
+    land = float(Cpoly.area / 1e6)
+    refs = {"earlier": earlier_graph(), "real": real_graph(st)}
+    ref_m = {k: measures(*v, Cpoly, F, land, z8) for k, v in refs.items()}
+    hs = hillshade(st, big, mask4)
+    x0, y0, x1, y1 = Cpoly.bounds
+    pad = 250 if REGION == "ridge" else 120
+    view = (x0 - pad, x1 + pad, y0 - pad, y1 + pad)
+    table = []
+    for seed in SEEDS:
+        rw = json.loads(gzip.decompress(result_file("walk", seed, tag).read_bytes()))
+        rc = json.loads(gzip.decompress(result_file("tngl", seed, tag).read_bytes()))
+        ep = rw["checkpoint_epoch"]
+        gw = {**rw["gen"], "on_foot": rw["pass"].get("pieces_reachable_on_foot_share")}
+        gwc = {**rw["closure"]["gen"], "on_foot": rw["pass"].get("pieces_reachable_on_foot_share")}
+        cm = rc["closure"]
+        gcar = {**cm["gen"], **walk_extra(np.asarray(cm["graph"]["nodes"]), cm["graph"]["edges"], cm["graph"]["cls"], z8,
+                                          cm["gen"], land)}
+        panels = [(f"(a) WALKING mode, retrained TNgL (final checkpoint, epoch {ep})", rw["graph"], gw, rw),
+                  ("(b) WALKING mode, (a) + block closure (walking-capped)", rw["closure"]["graph"], gwc, rw),
+                  ("(c) car mode (earlier final run): retrained + block closure", cm["graph"], gcar, rc),
+                  (EARLIER_LABEL, None, ref_m["earlier"], None), ("real OSM roads and paths", None, ref_m["real"], None)]
+        fig, axs = plt.subplots(2, 3, figsize=(24, 16))
+        for ax, (title, G, gm, rec) in zip(axs.ravel(), panels):
+            ax.imshow(hs, extent=(-MARGIN, L + MARGIN, -MARGIN, L + MARGIN))
+            contours(ax, st, big, step=50, lw=0.25)
+            ax.plot(*Cpoly.exterior.xy, color="#f5c242", lw=1.4, ls="--")
+            if G is not None:
+                N = np.asarray(G["nodes"], float).reshape(-1, 2)
+                E = np.asarray(G["edges"], int).reshape(-1, 2)
+                C = np.asarray(G["cls"], int)
+            else:
+                N, E, C = refs["earlier" if title == EARLIER_LABEL else "real"]
+            gr = H.edge_grades(N, E, z8) if len(E) else np.zeros(0)
+            for k in (3, 2, 1, 0):
+                m = C == k
+                if m.any():
+                    ax.add_collection(LineCollection(N[E[m]], colors=COL[k], linewidths=WID[k] * (1.6 if k == 3 else 1),
+                                                     capstyle="round"))
+            m = (C == 3) & (gr > H.STAIRS_GRADE)
+            if m.any():
+                ax.add_collection(LineCollection(N[E[m]], colors=STAIRS_COL, linewidths=2.0, linestyles=(0, (1.5, 1.0))))
+            if rec is not None:
+                for p, kd in zip(rec["mains"]["terminals_xy"], rec["mains"]["kinds"]):
+                    ax.plot(*p, marker={"start": "*", "connect_to": "s"}.get(kd, "o"), ms=12 if kd == "start" else 7,
+                            mfc="#f1c40f", mec="k", zorder=5)
+            ax.set_xlim(*view[:2])
+            ax.set_ylim(*view[2:])
+            ax.set_xticks([])
+            ax.set_yticks([])
+            ax.set_title(f"{title}\njunctions/km² {gm['junctions_per_km2']:.0f} · km/km² {gm['km_per_km2']:.1f} · path km/km² "
+                         f"{gm['path_km_per_km2']:.1f} · stairs {gm['stairs_share_of_paths']:.0%} · blocks/km² "
+                         f"{gm['blocks_per_km2']:.0f} · drive ≤12 % {gm['drivable_compliance_length']:.0%}",
+                         fontsize=10, loc="left")
+        ax = axs[1, 2]
+        ax.axis("off")
+        cols = ["(a) walk", "(b) walk+clos.", "(c) car+clos.", "M21", "real"]
+        vals = [gw, gwc, gcar, ref_m["earlier"], ref_m["real"]]
+
+        def _f(v, k, fmt):
+            x = v.get(k)
+            if x is None or not np.isfinite(float(x)):
+                return "–"
+            return fmt.format(int(x)) if fmt == "{:d}" else fmt.format(x)
+        tb = ax.table(cellText=[[_f(v, k, fmt) for v in vals] for k, _, fmt in WROWS], rowLabels=[r[1] for r in WROWS],
+                      colLabels=cols, loc="upper right", bbox=[0.42, 0.27, 0.58, 0.66])
+        tb.auto_set_font_size(False)
+        tb.set_fontsize(9.5)
+        ax.legend(handles=[Line2D([], [], color=COL[0], lw=2.2, label="main roads (cars guaranteed, ≤ 12 %)"),
+                           Line2D([], [], color=COL[2], lw=0.9, label="drivable local streets"),
+                           Line2D([], [], color=COL[3], lw=1.2, label="paths (≤ 35 %; real: footpaths)"),
+                           Line2D([], [], color=STAIRS_COL, lw=2.0, ls=(0, (1.5, 1.0)), label="stairs: path grade > 20 % (same rule on every panel)"),
+                           Line2D([], [], color="#f5c242", lw=1.4, ls="--", label="city limits"),
+                           Line2D([], [], ls="", marker="*", ms=12, mfc="#f1c40f", mec="k", label="start (citadel)"),
+                           Line2D([], [], ls="", marker="s", mfc="#f1c40f", mec="k", label=CONNECT_LAB)],
+                  loc="lower left", fontsize=9.5, frameon=False)
+        rlab = (f"ridge limits ({land:.2f} km²)" if REGION == "ridge" else f"old ellipse city limits ({land:.2f} km²)")
+        ax.text(0.0, 1.0, f"Measures inside the {rlab}. Grade, path share, pieces: whole network.\n"
+                "Walking mode: cars guaranteed on the mains only; local streets kept as paths ≤ 35 %;\n"
+                "every piece reachable on foot. Real Machu Picchu: footpaths only inside.",
+                fontsize=9, va="top", transform=ax.transAxes)
+        fig.suptitle(f"Machu Picchu, {'RIDGE LIMITS' if REGION == 'ridge' else 'old ellipse limits'}, M22 hierarchical generator, "
+                     f"WALKING-TOWN setting, seed {seed} (DEMO, not evaluation). Max drive grade 12 % (mains), max path grade "
+                     f"35 %, stairs > 20 %;\nstart = citadel; connect_to = where the real Hiram Bingham road enters the domain",
+                     fontsize=13)
+        fig.tight_layout()
+        out = OUT / f"{PREFIX}_hier_{REGION}_s{seed}_walking.png"
+        fig.savefig(out, dpi=150)
+        plt.close(fig)
+        print(out)
+        for lab, v in zip(cols, vals):
+            table.append({"seed": seed, "arm": lab, **{k: v.get(k) for k, _, _ in WROWS}})
+    import pandas as pd
+    D = pd.DataFrame(table)
+    D.to_csv(OUT / f"{PREFIX}_hier_numbers_{REGION}_walking.csv", index=False)
+    print(D.groupby("arm", sort=False)[[k for k, _, _ in WROWS]].mean().T.to_string())
+    return 0
+
+
+def run_all(ckpt, tag, workers, arms=("v6", "tngl")):
+    jobs = [(a, s) for s in SEEDS for a in arms]
     procs, logs = [], OUT / "logs"
     logs.mkdir(parents=True, exist_ok=True)
     while jobs or procs:
@@ -510,12 +667,12 @@ def run_all(ckpt, tag, workers):
             procs.append(subprocess.Popen(cmd, stdout=lf, stderr=subprocess.STDOUT))
         time.sleep(10)
         procs = [p for p in procs if p.poll() is None]
-    figure(tag)
+    figure_walk(tag) if arms == ("walk",) else figure(tag)
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["run", "all", "figure"])
+    ap.add_argument("cmd", choices=["run", "all", "figure", "walk", "figure_walk"])
     ap.add_argument("arm", nargs="?")
     ap.add_argument("seed", nargs="?", type=int)
     ap.add_argument("--ckpt", default="")
@@ -526,6 +683,10 @@ def main():
         return run(a.arm, a.seed, a.ckpt, a.tag)
     if a.cmd == "all":
         return run_all(a.ckpt, a.tag, min(a.workers, 6))
+    if a.cmd == "walk":                     # walking-town setting: retrained arm (+ block closure), seeds 1-3
+        return run_all(a.ckpt, a.tag, min(a.workers, 6), arms=("walk",))
+    if a.cmd == "figure_walk":
+        return figure_walk(a.tag)
     figure(a.tag)
     return 0
 

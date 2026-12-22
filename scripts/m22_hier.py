@@ -376,26 +376,116 @@ def guarantee(nodes, edges, cls, given_mask, max_drive, max_path, stairs, guaran
     return nodes, edges, cls, g, rep
 
 
+# ---------------------------------------------------------------- walking-town setting (mode="walking", 22 Dec 2026)
+STAIRS_GRADE = 0.20      # path edges steeper than this are stairs (derived from the declared measure, never stored)
+
+
+def guarantee_walking(nodes, edges, cls, given_mask, max_drive, max_path, z8, w8, stairs_grade=STAIRS_GRADE):
+    """docs/M22_LOG.md "Walking-town setting (design)": cars guaranteed only on the mains; a local edge is a street
+    (class 2) if <= max_drive and drivably connected to the mains, else a path (class 3) if <= max_path, else rerouted
+    under max_path (detour <= 4 x length + 100 m, class 3), else removed. Walking connectors (path cap) join pieces;
+    pieces not reachable on foot from the mains are removed; hard validator (mains <= max_drive fail the job; streets
+    <= max_drive, paths <= max_path). Returns (nodes, edges, cls, grades, report)."""
+    from urbanmorph.graphs.main_roads import Router, capped_route, connect_components, validate
+    Rw = Router(z8, w8, max_path)
+    nodes = np.asarray(nodes, float)
+    g = validate(nodes, edges, z8, None)
+    cls = cls.copy()
+    loc = ~given_mask
+    rep = {"mode": "walking", "local_edges": int(loc.sum()), "local_km": float(np.hypot(*(nodes[edges[loc, 0]] - nodes[edges[loc, 1]]).T).sum() / 1000),
+           "steep_local": int((loc & (g > max_drive)).sum()), "to_path": int((loc & (g > max_drive) & (g <= max_path)).sum()),
+           "over_path_cap": int((loc & (g > max_path)).sum()), "rerouted_walk": 0, "removed_steep": 0}
+    cls[loc & (g > max_drive)] = 3
+    keep = np.ones(len(edges), bool)
+    new_nodes, new_edges, n0 = [], [], len(nodes)
+    for k in np.flatnonzero(loc & (g > max_path)):
+        a, b = edges[k]
+        keep[k] = False
+        ln = float(np.hypot(*(nodes[a] - nodes[b])))
+        poly = capped_route(Rw, nodes[a], nodes[b], 4 * ln + 100)
+        if poly is None:
+            rep["removed_steep"] += 1
+            continue
+        ids = [int(a)] + [n0 + len(new_nodes) + i for i in range(len(poly) - 2)] + [int(b)]
+        new_nodes += list(poly[1:-1])
+        new_edges += [(x, y) for x, y in zip(ids[:-1], ids[1:]) if x != y]
+        rep["rerouted_walk"] += 1
+    if new_nodes:
+        nodes = np.vstack([nodes, np.array(new_nodes)])
+    edges, cls, given_mask = edges[keep], cls[keep], given_mask[keep]
+    if new_edges:
+        edges = np.vstack([edges, np.array(new_edges, int)])
+        cls = np.r_[cls, np.full(len(new_edges), 3)]
+        given_mask = np.r_[given_mask, np.zeros(len(new_edges), bool)]
+    # cars only where the mains reach: streets not drivably connected to the mains become paths
+    drv = cls != 3
+    lab, _ = components(nodes, edges[drv])
+    mlab = set(lab[edges[given_mask].ravel()].tolist())
+    off = drv & ~given_mask & ~np.isin(lab[edges[:, 0]], list(mlab))
+    cls[off] = 3
+    rep["street_to_path_unconnected"] = int(off.sum())
+    # walking connectors (path cap); the connector routine treats every edge as one network
+    nodes, Ea, Ca, conn = connect_components(nodes, edges, np.where(given_mask, 0, 2), Rw)
+    k = len(Ea) - len(edges)
+    if k:
+        edges = np.vstack([edges, Ea[-k:]])
+        cls = np.r_[cls, np.full(k, 3)]
+        given_mask = np.r_[given_mask, np.zeros(k, bool)]
+    rep["connectors"] = conn
+    lab, npc = components(nodes, edges)
+    mlab = set(lab[edges[given_mask].ravel()].tolist())
+    el = np.hypot(*(nodes[edges[:, 0]] - nodes[edges[:, 1]]).T)
+    pl = [c for c in set(lab[edges[:, 0]].tolist())]
+    rep["walk_pieces"] = len(pl)
+    rep["pieces_reachable_on_foot_share"] = float(np.mean([c in mlab for c in pl])) if pl else 1.0
+    off = ~np.isin(lab[edges[:, 0]], list(mlab))
+    rep["removed_unreachable_on_foot"] = int(off.sum())
+    rep["removed_unreachable_km"] = float(el[off].sum() / 1000)
+    edges, cls, given_mask = edges[~off], cls[~off], given_mask[~off]
+    g = validate(nodes, edges, z8, None)
+    drv = cls != 3
+    rep["validator_failing_mains"] = int((given_mask & (g > max_drive)).sum())
+    bad = ~given_mask & ((drv & (g > max_drive)) | (~drv & (g > max_path)))
+    rep["validator_removed_local"] = int(bad.sum())
+    edges, cls, g, given_mask = edges[~bad], cls[~bad], g[~bad], given_mask[~bad]
+    rep.update(walk_measures(nodes, edges, cls, g, max_drive, max_path, stairs_grade))
+    return nodes, edges, cls, g, rep
+
+
+def walk_measures(nodes, edges, cls, g, max_drive, max_path, stairs_grade=STAIRS_GRADE):
+    drv = cls != 3
+    L = np.hypot(*(nodes[edges[:, 0]] - nodes[edges[:, 1]]).T)
+    pl = float(L[~drv].sum())
+    return {"drivable_compliance_length": float((L[drv] * (g[drv] <= max_drive)).sum() / max(L[drv].sum(), 1e-9)),
+            "drivable_max_grade": float(g[drv].max()) if drv.any() else 0.0,
+            "path_share_length": float(pl / max(L.sum(), 1e-9)), "path_km": pl / 1000,
+            "stairs_share_of_paths": float(L[~drv & (g > stairs_grade)].sum() / pl) if pl else 0.0,
+            "path_grade_compliance": float(L[~drv & (g <= max_path)].sum() / pl) if pl else 1.0,
+            "drivable_pieces": components(nodes, edges[drv])[1] if drv.any() else 0,
+            "walk_pieces_after": components(nodes, edges)[1]}
+
+
 # ---------------------------------------------------------------- block closure (post-processing arm)
 CLOSE = dict(radius=150.0, detour=3.0, max_len=200.0, slack=40.0, border=20.0, tries=6)
 
 
-def block_closure(nodes, edges, cls, max_drive, z8, w8):
+def block_closure(nodes, edges, cls, max_drive, z8, w8, walk=False):
     """docs/M22_LOG.md "Local-street retraining ... (protocol)": each dead end of a local drivable street (degree 1,
     not within 20 m of the crop border) is joined to a node of another drivable edge within 150 m whose network distance
     is >= 3 x the straight distance (or unconnected), by the shortest grade-capped connector (capped_route, declared
     measure) of length <= min(200 m, 2 x straight + 40 m) that crosses no existing edge; one per dead end, nearest
-    candidates first. Class 2. Returns (nodes, edges, cls, report)."""
+    candidates first. Class 2. Returns (nodes, edges, cls, report).
+    walk=True (walking-town setting): every edge counts (streets and paths), max_drive is the path cap, new edges class 3."""
     import shapely
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import dijkstra
     from urbanmorph.graphs.main_roads import Router, capped_route
     R = Router(z8, w8, max_drive)
     nodes, edges, cls = np.asarray(nodes, float), np.asarray(edges, int).reshape(-1, 2), np.asarray(cls, int)
-    drv = cls != 3
+    drv = cls != 3 if not walk else np.ones(len(cls), bool)
     n = len(nodes)
     deg = np.bincount(edges.ravel(), minlength=n)
-    loc_deg = np.bincount(edges[drv & (cls == 2)].ravel(), minlength=n)
+    loc_deg = np.bincount(edges[drv & ((cls == 2) if not walk else np.isin(cls, (2, 3)))].ravel(), minlength=n)
     dn = np.zeros(n, bool)
     dn[edges[drv].ravel()] = True
     inner = ((nodes > CLOSE["border"]) & (nodes < E0CROP - CLOSE["border"])).all(1)
@@ -440,7 +530,7 @@ def block_closure(nodes, edges, cls, max_drive, z8, w8):
     if new_edges:
         nodes = np.vstack([nodes, np.array(new_nodes).reshape(-1, 2)])
         edges = np.vstack([edges, np.array(new_edges, int)])
-        cls = np.r_[cls, np.full(len(new_edges), 2)]
+        cls = np.r_[cls, np.full(len(new_edges), 3 if walk else 2)]
     return nodes, edges, cls, rep
 
 
