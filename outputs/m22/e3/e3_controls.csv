@@ -1,0 +1,55 @@
+control,setting,hard,runs,runs_ok,share_runs_ok,share_length_ok,failures_examples,note
+drivable edges <= max drive grade,base,True,1136,1136,1.0,1.0,,
+drivable edges <= max drive grade,connect_mid,True,284,284,1.0,1.0,,
+drivable edges <= max drive grade,dens_double,True,276,276,1.0,1.0,,
+drivable edges <= max drive grade,dens_half,True,284,284,1.0,1.0,,
+drivable edges <= max drive grade,dens_split,True,284,284,1.0,1.0,,
+drivable edges <= max drive grade,g16,True,284,284,1.0,1.0,,
+drivable edges <= max drive grade,g8,True,284,284,1.0,1.0,,
+drivable edges <= max drive grade,region_hex,True,284,284,1.0,1.0,,
+drivable edges <= max drive grade,rep,True,20,20,1.0,1.0,,
+drivable edges <= max drive grade,start_moved,True,284,284,1.0,1.0,,
+drivable edges <= max drive grade,walking,True,284,284,1.0,1.0,,
+paths <= max path grade,all settings/default,True,2852,2852,1.0,,,
+paths <= max path grade,base/guar_off,True,284,284,1.0,,,
+paths <= max path grade,base/path20,True,284,284,1.0,,,
+no stairs / paths when stairs not allowed,base/stairs_off,True,284,284,1.0,,,
+every drivable edge connected to the mains (guarantee on),all settings,True,3136,3136,1.0,1.0,,
+one drivable piece (guarantee on),all settings,False,3136,3136,1.0,,,descriptive: the guarantee is stated as connection to the mains
+walking: every piece reachable on foot from the mains,walking,True,284,284,1.0,1.0,,
+walking: drivable streets connected to the mains,walking,True,284,284,1.0,,,
+guarantee off: more than one drivable piece (control has an effect),base/guar_off,False,284,277,0.9753521126760564,,DUC_12630__s2__base/guar_off/closure; UC_5183__s1__base/guar_off/retrained; UC_5183__s1__base/guar_off/closure; UC_5183__s2__base/guar_off/retrained; UC_5183__s2__base/guar_off/closure,descriptive
+start point on the network,base,True,1136,1104,0.971830985915493,,DUC_28392__s1__base/default/retrained; DUC_28392__s1__base/default/closure; DUC_28392__s1__base/stairs_off/retrained; DUC_28392__s1__base/stairs_off/closure; DUC_28392__s1__base/path20/retrained,
+every reachable connect_to on the network,base,True,976,976,1.0,,,
+connect_to reachable under the cap (all reached),base,False,976,976,1.0,,,"unreachable terminals are reported, not hidden (protocol)"
+start point on the network,connect_mid,True,284,284,1.0,,,
+every reachable connect_to on the network,connect_mid,True,284,284,1.0,,,
+connect_to reachable under the cap (all reached),connect_mid,False,284,284,1.0,,,"unreachable terminals are reported, not hidden (protocol)"
+start point on the network,dens_double,True,276,276,1.0,,,
+every reachable connect_to on the network,dens_double,True,236,236,1.0,,,
+connect_to reachable under the cap (all reached),dens_double,False,236,236,1.0,,,"unreachable terminals are reported, not hidden (protocol)"
+start point on the network,dens_half,True,284,264,0.9295774647887324,,DUC_1449__s1__dens_half/default/retrained; DUC_1449__s1__dens_half/default/closure; DUC_1449__s2__dens_half/default/retrained; DUC_1449__s2__dens_half/default/closure; DUC_2524__s1__dens_half/default/retrained,
+every reachable connect_to on the network,dens_half,True,244,244,1.0,,,
+connect_to reachable under the cap (all reached),dens_half,False,244,244,1.0,,,"unreachable terminals are reported, not hidden (protocol)"
+start point on the network,dens_split,True,284,280,0.9859154929577465,,DUC_9793__s1__dens_split/default/retrained; DUC_9793__s1__dens_split/default/closure; DUC_9793__s2__dens_split/default/retrained; DUC_9793__s2__dens_split/default/closure,
+every reachable connect_to on the network,dens_split,True,244,244,1.0,,,
+connect_to reachable under the cap (all reached),dens_split,False,244,244,1.0,,,"unreachable terminals are reported, not hidden (protocol)"
+start point on the network,g16,True,284,276,0.971830985915493,,DUC_28392__s1__g16/default/retrained; DUC_28392__s1__g16/default/closure; DUC_28392__s2__g16/default/retrained; DUC_28392__s2__g16/default/closure; DUC_9793__s1__g16/default/retrained,
+every reachable connect_to on the network,g16,True,244,244,1.0,,,
+connect_to reachable under the cap (all reached),g16,False,244,244,1.0,,,"unreachable terminals are reported, not hidden (protocol)"
+start point on the network,g8,True,284,276,0.971830985915493,,DUC_28392__s1__g8/default/retrained; DUC_28392__s1__g8/default/closure; DUC_28392__s2__g8/default/retrained; DUC_28392__s2__g8/default/closure; DUC_9793__s1__g8/default/retrained,
+every reachable connect_to on the network,g8,True,244,244,1.0,,,
+connect_to reachable under the cap (all reached),g8,False,244,244,1.0,,,"unreachable terminals are reported, not hidden (protocol)"
+start point on the network,region_hex,True,284,276,0.971830985915493,,DUC_28392__s1__region_hex/default/retrained; DUC_28392__s1__region_hex/default/closure; DUC_28392__s2__region_hex/default/retrained; DUC_28392__s2__region_hex/default/closure; DUC_9793__s1__region_hex/default/retrained,
+every reachable connect_to on the network,region_hex,True,244,244,1.0,,,
+connect_to reachable under the cap (all reached),region_hex,False,244,244,1.0,,,"unreachable terminals are reported, not hidden (protocol)"
+start point on the network,rep,True,20,20,1.0,,,
+every reachable connect_to on the network,rep,True,18,18,1.0,,,
+connect_to reachable under the cap (all reached),rep,False,18,18,1.0,,,"unreachable terminals are reported, not hidden (protocol)"
+start point on the network,start_moved,True,284,284,1.0,,,
+every reachable connect_to on the network,start_moved,True,244,244,1.0,,,
+connect_to reachable under the cap (all reached),start_moved,False,244,244,1.0,,,"unreachable terminals are reported, not hidden (protocol)"
+start point on the network,walking,True,284,276,0.971830985915493,,DUC_28392__s1__walking/default/retrained; DUC_28392__s1__walking/default/closure; DUC_28392__s2__walking/default/retrained; DUC_28392__s2__walking/default/closure; DUC_9793__s1__walking/default/retrained,
+every reachable connect_to on the network,walking,True,244,244,1.0,,,
+connect_to reachable under the cap (all reached),walking,False,244,244,1.0,,,"unreachable terminals are reported, not hidden (protocol)"
+nothing outside the region polygon,region_hex,True,284,276,0.971830985915493,,DUC_28392__s1__region_hex/default/retrained; DUC_28392__s1__region_hex/default/closure; DUC_28392__s2__region_hex/default/retrained; DUC_28392__s2__region_hex/default/closure; DUC_9793__s1__region_hex/default/retrained,

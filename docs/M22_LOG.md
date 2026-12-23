@@ -994,3 +994,45 @@ changed**. This entry resolves ambiguities and adds the PI's extra controls; eve
 
 TNgL epoch 29, seed 1 (seeds 2–3 similar; outputs/m22/hier/kaist_gungdong/*final*). Junctions/km²: v6 669, retrained 473, + closure 489 (real 208). Street km/km² 31–32 (real 35.6). Blocks/km² 205 / 219 (real 165). Drive grade 100 % within 12 %; one drivable piece.
 By eye: the final checkpoint is denser than the epoch-2 preview (256 junctions/km²). It fills the forested hills (behind CNU, the KAIST hill, the north ridge) with dense, tangled streets, where the real map is empty. In the training towns the same model under-builds (median 38 vs 64), so the density depends strongly on the site. The built-up guidance does not keep the street model off undeveloped hills. Demo only.
+
+## E3 result: testing all developer controls (23 Dec 2026)
+
+Run under amendment A, unchanged. 1,426 of 1,430 jobs; model TNgL_s0 epoch 29 (md5 4ed04118…). Outputs: outputs/m22/e3/.
+Failed jobs (4): UC_1478 and DUC_18937 with density ×2, seeds 1–2. The final hard validator found one main-road edge at 12.1 % (cap 12 %) and refused the town. Reported as a failure, not hidden.
+
+**Hard controls**
+- Drive grade cap (8 / 12 / 16 %): 100 % of runs (3,704 / 3,704).
+- Path grade cap, stairs off, guarantee: 100 % of runs.
+- Every drivable edge connected to the mains: 100 % of runs.
+- Every reachable connect_to on the network: 100 % of runs.
+- Walking mode (on foot and by car): 100 % of runs.
+- Same seed gives the identical graph: 10 / 10. Different seeds give different graphs: 708 / 708.
+- **Start point on the network: 97.6 % (3,616 / 3,704). FAIL.** The failures come from 4 towns: DUC_28392 and DUC_9793 in most settings, and DUC_1449 and DUC_2524 with density ×0.5. With the guarantee on, these towns end up with 0 km of local streets, so the start is not on any street. With the guarantee off, the same town has 12–14 km of streets. So the guarantee pass removes the whole local network in these towns. This is a bug to fix; it was not fixed after the fact.
+- **Nothing outside the region: 97.2 %. FAIL.** The failing runs are the same empty-town runs.
+- Summary: not every hard control reaches 100 %, so the protocol reading for both arms is **failure**.
+
+**Density control (soft)** — all three settings read "follows":
+- ×0.5: 94 % of runs move in the commanded direction; median street-length ratio 0.50.
+- ×2: 98 %; median ratio 1.56.
+- West ×2 / east ×0.5 split: 85 %; median ratio 1.73.
+- Spearman correlation of painted density vs street km per cell: median 0.59 (real towns 0.76). At ×0.5 it drops to 0.31.
+
+**Realism** (protocol 50 towns, closure arm vs real median)
+
+| Measure | Generated (closure) | Real median |
+|---|---|---|
+| Junctions/km² | 45 (inside the real IQR 37–84) | 57 |
+| Street km/km² | 9.2 | 10.8 |
+| Dead-end share | 0.16 (inside the IQR) | 0.15 |
+| Blocks/km² | 12 | 21 |
+| Main-to-main link share | 0.30 | 0.77 |
+| Share of length over 12 % grade | 1.3 % | 29 % |
+
+- Junction error beats the E0 baseline: 21 vs 142.
+- Closure vs retrained: dead ends 0.16 vs 0.33, and closure has more blocks.
+
+**Honest reading**
+- The controls work in nearly all runs. There is one real bug: in 4 of 71 towns the guarantee pass empties the local network.
+- The generator stays flatter than real towns because the cap removes steep streets.
+- Links between main roads and blocks are still too few.
+- Only 11 of the 50 towns were unseen in training.
