@@ -1800,7 +1800,7 @@ generation (B2's wording) and enters the pass like every other arm. Smoke after 
 harness check only): tracer shared composite 0.440 (124 junctions / km²), Galin P 0.415 (33), least-cost paths 0.504
 (49), citygen 0.390 (48; native 0.175 with the GHSL population), real 50.
 **Class rule (D5):** the Mac / server difference in the least-cost-path arm (mains 8.74 vs 8.70 km) was traced to the
-raw R output itself (383 vs 382 junction segments; terra 1.8.54 vs 1.8.42), not to float ties, so that reason was
+raw R output itself (383 vs 382 junction segments; Mac R 4.3.1 / terra 1.8.54 vs server R 4.6.2 / terra 1.9.50 — correction: an earlier note here said 1.8.42; adding leastcostpath's dependencies with micromamba upgraded the server's R from 4.3.3 to 4.6.2 and Node from 22 to 26, as the environment record of the first tuning step shows), not to float ties, so that reason was
 dropped; all comparison runs happen on the server, with package versions recorded per result. The junction-graph rule
 takes 0.15 s on the least-cost-path smoke graph (7,678 edges → 382 segments; the per-edge rule took minutes).
 **Code:** `procedural_terrain.py` (optional α, gmax, hard cap, RNG layout, detour, Chaikin passes, forced seeds; defaults
@@ -1811,3 +1811,4 @@ unchanged), `m18_citygen/runner.ts` (optional GHSL population file and config ov
 upstream's function), `m22_h2h.py` (configuration ids, D1–D3 arms, D9, versions and checksums per record),
 `m22_h2h_tune.py` (two-stage tuning, pool with a worker file, time limits and one retry, failure records, selection,
 environment manifest), `configs/m22_h2h_grids.json`, `configs/m22_h2h_tuning_towns.txt` (KAIST → DUC_1397).
+* *Environment frozen (28 Dec, `outputs/m22/h2h/tuning/environment.json`, server):* R 4.6.2, leastcostpath 2.0.13, terra 1.9.50, sf 1.1.3, Node 26.10.0, the main Python venv's 47 packages and the md5 of every arm file. The tuning pool (stage 1 of the 4 procedural arms, 288 runs; then C1 seed 2, 24 runs) starts only when fewer than 8 of this user's CPU-bound jobs are running (`H2H_TOTAL_CAP`), at most 3 at a time; A0's 72 runs wait for an A0 plumbing smoke run.

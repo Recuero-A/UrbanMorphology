@@ -160,6 +160,15 @@ def run_job(job):
     return subprocess.Popen(cmd, stdout=open(log, "a"), stderr=subprocess.STDOUT, env=env, cwd=ROOT)
 
 
+TOTAL_CAP = int(os.environ.get("H2H_TOTAL_CAP", "8"))     # all of this user's CPU-bound jobs together (server rule)
+BUSY = r"m22_factorial.py run|m22_h2h.py run|m22_gu_repro.py (train|test|score)|m22_vectorise_check.py"
+
+
+def busy() -> int:
+    r = subprocess.run(["pgrep", "-u", os.environ.get("USER", ""), "-f", BUSY], capture_output=True, text=True)
+    return len(r.stdout.split())
+
+
 def pool(jobfile):
     jobs = [l.strip() for l in Path(jobfile).read_text().splitlines() if l.strip()]
     wf = OUT / "WORKERS"
@@ -190,7 +199,7 @@ def pool(jobfile):
                     f.parent.mkdir(parents=True, exist_ok=True)
                     f.write_text(json.dumps({"failed": reason, "job": j, "tries": tries[j],
                                              "utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}))
-        while todo and len(procs) < workers:
+        while todo and len(procs) < workers and busy() < TOTAL_CAP:
             j = todo.pop(0)
             p = run_job(j)
             if p is not None:
