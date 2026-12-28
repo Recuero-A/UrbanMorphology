@@ -2008,3 +2008,12 @@ differs in the records).
   the run.
 * The bracketing pool's later records carry the new `main_roads.py` checksum. The change cannot act there (bend limit
   off in the head-to-head).
+
+**Post-hoc rerun, final (29 Dec; labelled post hoc).**
+* Second rerun of the 28 no-main-road generations: the start access road was built in 22 variant runs, 10 of them
+  with the bend limit relaxed; 34 needed none. Identity 16 / 16 unchanged.
+* 30 towns, 3,840 runs (`outputs/m22/factorial_posthoc/summary/`): the same single coupled pair (drive grade × stairs;
+  sizes 0.572 / 0.324 / 0.261 vs 0.569 / 0.320 / 0.256 before). The largest change of any effect size is 0.06.
+* Every hard control is at 100 % in every pair, including start on the network. The one exception is "every street
+  joined to the mains", 98.75 %: it misses only in towns with no main road, where it is undefined; one piece is 100 %.
+* Figures redrawn with the "joined to mains" panel titled accordingly (pre-registered and post-hoc versions).

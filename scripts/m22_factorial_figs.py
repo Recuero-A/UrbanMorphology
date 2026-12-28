@@ -6,7 +6,7 @@
                                    size > threshold); diagonal = main-effect size / threshold (signed arrow up/down).
   fig 2  factorial_hard.png      - one 10 x 10 map per hard control: lowest share satisfied over the 4 cells of each pair.
 
-    python scripts/m22_factorial_figs.py [--summary DIR]
+    python scripts/m22_factorial_figs.py [--summary DIR] [--note TEXT]
 """
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ SOFT_PANELS = [("composite", "Realism error (composite)"), ("km_per_km2", "Stree
                ("grade_share_over_12", "Street share steeper than 12 %"), ("link_med_m", "Median link length"),
                ("blocks_per_km2", "Blocks per km²")]
 HARD_NAMES = {"hard_grade": "Drive grade cap", "hard_path_grade": "Path grade cap", "hard_no_stairs": "No stairs when off",
-              "hard_connected": "Every street joined to mains", "one_piece": "Network in one piece",
+              "hard_connected": "Every street joined to mains\n(a town with no main road counts as missed)", "one_piece": "Network in one piece",
               "hard_start": "Start on the network", "hard_connect_to": "Connect-to points reached",
               "hard_region": "Nothing outside the region"}
 INK, MUTED = "#1f1f1f", "#6b6b6b"
@@ -120,7 +120,7 @@ def hard(H: pd.DataFrame, out: Path, note: str = ""):
                     ax.text(b, a, f"{np.floor(1000 * v) / 10:.1f}", ha="center", va="center", fontsize=4.5,
                             color="white" if 1 - v > 0.06 else INK)
         ov = float(d.overall.iloc[0])
-        ax.set_title(f"{HARD_NAMES[c]}\noverall {100 * ov:.1f} % satisfied", fontsize=9, color=INK)
+        ax.set_title(f"{HARD_NAMES[c]}\noverall {100 * ov:.1f} % satisfied", fontsize=8.5, color=INK)
         _labels(ax)
     sm = plt.cm.ScalarMappable(cmap=plt.get_cmap("Oranges"), norm=plt.Normalize(0, 10))
     cb = fig.colorbar(sm, cax=fig.add_axes([0.91, 0.25, 0.012, 0.5]))
@@ -146,6 +146,8 @@ def main():
         note = (f"\n{n_c} complete towns of {len(FX._T)}" + (f"; {len(FX._T) - n_c} left out: {missing} of "
                 f"{len(FX._T) * len(FX.GENS):,} generations wrote no town (refused by the final main-road check)"
                 if missing else ""))
+    if "--note" in a:                                     # e.g. a post-hoc label
+        note += "\n" + a[a.index("--note") + 1]
     coupling(R, S / "factorial_coupling.png", note)
     hard(H, S / "factorial_hard.png", note)
     print(json.dumps({"written": [str(S / "factorial_coupling.png"), str(S / "factorial_hard.png")]}))
