@@ -2026,3 +2026,26 @@ folds 1–4 towns inside); no widening. The sweep is erratic:
 
 Matched-density interpolation will be noisy for A0. In evaluation, a failed run is replaced by the nearest successful
 setting (D6).
+
+**Bracketing runs, setup incident (29 Dec).** The queued pool (`bracket_wait.sh`) started without the server's R / Node
+folder on PATH. All 48 widened least-cost-path and citygen runs therefore failed before running: "no such file
+/usr/local/bin/Rscript" or ".../node", the Mac fallback paths in `m18_external.py`. As in the first tuning-start
+incident, these are setup failures, not arm failures. Their records and logs moved to
+`outputs/m22/h2h/tuning_setup_failures/bracket_no_path_29dec/`, and the 48 runs restarted with the R / Node PATH
+(`bracket_rnode.sh`). No other arm calls R or Node.
+
+**Bracketing check after widening (29 Dec), arms done so far** (median junctions/km² at the lowest → highest setting;
+range to span 26.3 – 148.4):
+
+| Arm | Settings | Lowest → highest | Spans? | Folds 1–4 towns inside |
+|---|---|---|---|---|
+| Galin P (C9) | widened ×0.25 … ×4 | 5.3 → 124.7 | no (top short) | 83 % (was 41 %) |
+| tracer (C11) | widened ×0.25 … ×4 | 72.8 → 677.3 | no (bottom short) | 47 % (was 14 %) |
+| A0 (C1) | ×0.5 … ×2 | 15.7 → 351.6 | yes | 96 % |
+| **ours** (frozen; never widened; report only) | ×0.5 … ×2 | 9.1 → 103.3 | **no (top short)** | 73 % |
+
+* Galin P and tracer are frozen with the widened settings (D3: one widening, then frozen whatever the result). Towns
+  outside an arm's sweep stay in the evaluation with the nearest-density run, flagged, and the share is reported.
+* **Ours fails the same check.** At ×2 our median town has 103 junctions/km², below the training towns' P90 of 148, so
+  the densest towns can only be compared at our ×2 setting (flagged, as for the baselines). The protocol does not let
+  ours be widened; this is reported as a limitation of our density control.

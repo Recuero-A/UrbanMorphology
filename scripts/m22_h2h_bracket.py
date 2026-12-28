@@ -25,6 +25,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts")]
 OUT = ROOT / "outputs" / "m22" / "h2h" / "tuning"
 ARMS = ["galin_P", "tracer", "lcp", "citygen", "learned_A0"]
+WIDENED = {"galin_P", "tracer", "lcp", "citygen"}       # D3 widening (knob squared), logged 29 Dec before the runs
+KNOBS_W = (0.25, 0.5625, 1.0, 2.25, 4.0)
 
 
 def folds1to4():
@@ -74,8 +76,9 @@ def check():
             cfg = "C1"
         else:
             cfg = json.loads((OUT / f"selection_{arm}.json").read_text())["winner"]
+        knobs = KNOBS_W if arm in WIDENED else T.KNOBS
         per_knob, missing = {}, []
-        for k in T.KNOBS:
+        for k in knobs:
             vals = []
             for t in T.towns():
                 r = T.load(arm, t, 1, k, cfg)
@@ -89,13 +92,16 @@ def check():
         if missing:
             res["arms"][arm] = {"cfg": cfg, "missing": missing}
             continue
-        lo = float(np.nanmedian(per_knob[f"{min(T.KNOBS):g}"]))
-        hi = float(np.nanmedian(per_knob[f"{max(T.KNOBS):g}"]))
-        res["arms"][arm] = {"cfg": cfg, "median_lowest": lo, "median_highest": hi, "low_ok": lo <= p10,
+        lo = float(np.nanmedian(per_knob[f"{min(knobs):g}"]))
+        hi = float(np.nanmedian(per_knob[f"{max(knobs):g}"]))
+        res["arms"][arm] = {"cfg": cfg, "knobs": list(knobs), "widened": arm in WIDENED, "median_lowest": lo, "median_highest": hi, "low_ok": lo <= p10,
                             "high_ok": hi >= p90, "spans": lo <= p10 and hi >= p90,
                             "per_knob": {k: [None if not np.isfinite(x) else round(x, 2) for x in vv]
                                          for k, vv in per_knob.items()},
                             "share_folds1to4_inside": float(np.mean((v >= lo) & (v <= hi)))}
+    res["failed_runs"] = {a: [f"{t} x{k}" for k, vv in d.get("per_knob", {}).items() for t, x in zip(T.towns(), vv)
+                              if x is None or (isinstance(x, float) and not np.isfinite(x))]
+                          for a, d in res["arms"].items()}
     (OUT / "bracketing.json").write_text(json.dumps(res, indent=1))
     print(json.dumps({a: {k: d.get(k) for k in ("cfg", "median_lowest", "median_highest", "spans",
                                                  "share_folds1to4_inside", "missing")}
