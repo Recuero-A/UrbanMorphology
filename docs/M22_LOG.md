@@ -1812,3 +1812,14 @@ upstream's function), `m22_h2h.py` (configuration ids, D1–D3 arms, D9, version
 `m22_h2h_tune.py` (two-stage tuning, pool with a worker file, time limits and one retry, failure records, selection,
 environment manifest), `configs/m22_h2h_grids.json`, `configs/m22_h2h_tuning_towns.txt` (KAIST → DUC_1397).
 * *Environment frozen (28 Dec, `outputs/m22/h2h/tuning/environment.json`, server):* R 4.6.2, leastcostpath 2.0.13, terra 1.9.50, sf 1.1.3, Node 26.10.0, the main Python venv's 47 packages and the md5 of every arm file. The tuning pool (stage 1 of the 4 procedural arms, 288 runs; then C1 seed 2, 24 runs) starts only when fewer than 8 of this user's CPU-bound jobs are running (`H2H_TOTAL_CAP`), at most 3 at a time; A0's 72 runs wait for an A0 plumbing smoke run.
+* *Tuning start incident (28 Dec, ~04:15–04:35 UTC; no tuning result produced):* the pool started before the GPU
+  jobs ended and ran up to 10 of this user's CPU-bound jobs (rule: 8). Its global check could not prevent this: the
+  all-pairs runner refills its own slots independently, so the pool took slots in the gaps between all-pairs jobs. All 8
+  runs it started failed because `data/processed/m12/graphs3d.pkl` (the M12 development graphs: train 685, val 19,
+  val_t 40; no test split) was missing on the server; the Galin arm reads its reference junction density from it. These
+  are setup failures, not method failures: the records and logs were moved to `outputs/m22/h2h/tuning_setup_failures/`
+  (kept), the file was copied, and the pool's user lookup fixed. Thread use is now set by fixed budgets: tuning gets 0
+  workers until the GPU jobs end, then 2 while the vectoriser re-run uses 1, then 3 (all-pairs keeps 5). Server smoke
+  of the four procedural arms after the fix (DUC_1539, seed 1, ×1, C1; harness check only): Galin P 54 s, tracer 153 s,
+  citygen 32 s, least-cost paths 126 s; Galin P and citygen identical to the Mac, tracer and least-cost paths differ
+  slightly (package builds), so all comparison runs stay on the server.

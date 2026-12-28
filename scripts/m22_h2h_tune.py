@@ -165,7 +165,8 @@ BUSY = r"m22_factorial.py run|m22_h2h.py run|m22_gu_repro.py (train|test|score)|
 
 
 def busy() -> int:
-    r = subprocess.run(["pgrep", "-u", os.environ.get("USER", ""), "-f", BUSY], capture_output=True, text=True)
+    import getpass
+    r = subprocess.run(["pgrep", "-u", getpass.getuser(), "-f", BUSY], capture_output=True, text=True)
     return len(r.stdout.split())
 
 
