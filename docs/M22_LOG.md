@@ -1992,3 +1992,19 @@ differs in the records).
   round(12 × knob²) anchors (3 … 48); citygen target knob² × 9.77 km/km², segment limit 2000 × max(1, knob²). The
   winners' 4 non-×1 settings run now on the 6 tuning towns (96 runs). The check is then reported again and the arms are
   frozen whatever it shows. The selection is not redone.
+
+**Post-hoc rerun, first pass (29 Dec).**
+* Identity check: 16 of 16 generations with main roads are unchanged. The first comparison flagged all 16; the cause
+  was the comparison itself, which counted NaN ≠ NaN (`link_med_m_minor`, also on the real side) and run timings
+  (`mains_s`, `locals_s`). It was fixed and rerun.
+* The 20 refused generations now give towns. Of the 28 no-main-road generations, 11 changed.
+* Post-hoc analysis on all 30 towns (3,840 runs; `outputs/m22/factorial_posthoc/summary/`, labelled post hoc): the
+  same single coupled pair (drive grade × stairs, same 3 measures). Start on the network 99.74 %, so 10 runs still
+  miss. All 10 have the bend limit on and show `start_access_road: False` with `shape_rejected` 2–7: the bend check
+  rejected every access route. Fixed by the addition to amendment E2 (protocol §13). The 28 no-main-road generations
+  are rerun again; the first rerun's files are kept in `outputs/m22/factorial_posthoc/results_v1/`.
+* `m22_factorial_summary.py` gained `--out` (output folder) so that post-hoc analyses do not overwrite the
+  pre-registered summary. The analysis code is unchanged, but the file's checksum differs from the one stored before
+  the run.
+* The bracketing pool's later records carry the new `main_roads.py` checksum. The change cannot act there (bend limit
+  off in the head-to-head).

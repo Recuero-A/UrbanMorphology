@@ -317,7 +317,11 @@ these fixes change it, so they are recorded here, before any development-town ru
   the guarantee on the town was cut to the piece nearest the start, sometimes a few metres of street (22 of 3,800
   study runs). Now, if nothing joins, the longest piece is joined to the start by the cheapest route under the cap of
   any length, and the other pieces then join as usual. This is in the shared pass, so it applies to every arm. It was
-  inactive in all 757 tuning runs (every one had main roads), so the tuning stands.
+  inactive in all 757 tuning runs (every one had main roads), so the tuning stands. *Addition (same day, after the
+  first rerun):* with the bend limit on, every access route was rejected by the bend check (10 runs still missed the
+  start). The start point is a hard control and the bend limit an opt-in shape control, so the access road now tries
+  the bend limit first and is built without it only if no route keeps it (reported as "bend limit relaxed"; its bends
+  are counted by the shape measures). The bend limit is off in the head-to-head, so this cannot act there.
 * **Reporting.** The all-pairs reading stays the one fixed before the run (26 complete towns). A post-hoc rerun of the
   affected generations, labelled, is reported beside it. Our 5-setting sweep on the tuning towns for the bracketing
   report runs with the fixed code.

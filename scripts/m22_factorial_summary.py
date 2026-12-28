@@ -10,7 +10,8 @@ scale). 95 % CIs: town-clustered bootstrap, 2,000 resamples (percentile); p: cen
 |y(seed 1) - y(seed 2)| in the E3 base setting (closure arm, default variant, post-hoc fixed base), same transform.
 Coupled = Holm p < 0.05 and size > threshold. Hard controls: share satisfied in each of the 4 cells of every pair (where
 the control applies); coupled if any cell < 100 %.
-    python scripts/m22_factorial_summary.py [--min-towns 1]      -> outputs/m22/factorial/summary/
+    python scripts/m22_factorial_summary.py [--min-towns 1] [--out DIR]     -> outputs/m22/factorial/summary/
+    (results are read from $E3_OUT/results, default outputs/m22/factorial/results)
 """
 from __future__ import annotations
 
@@ -153,6 +154,9 @@ def main():
     import pandas as pd
     a = sys.argv[1:]
     min_towns = int(a[a.index("--min-towns") + 1]) if "--min-towns" in a else 30
+    global OUT
+    if "--out" in a:                       # post-hoc analyses write elsewhere (the pre-registered summary is kept)
+        OUT = Path(a[a.index("--out") + 1])
     df = rows()
     OUT.mkdir(parents=True, exist_ok=True)
     df.to_csv(OUT / "factorial_runs.csv", index=False)

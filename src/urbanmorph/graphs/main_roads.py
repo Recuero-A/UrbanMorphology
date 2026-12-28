@@ -464,7 +464,7 @@ def connect_components(nodes, edges, cls, R: Router, max_len=250.0, min_comp_m=1
     new_nodes, new_edges, rep = [], [], {"components": len(comps), "joined": 0, "connector_km": 0.0, "short": 0}
     if seed is not None:
         rep["seeded_at_start"] = True
-    def _join(cid, lim_override=None):
+    def _join(cid, lim_override=None, shape=True):
         cv = np.array(comps[cid])
         lim = big_len if float(elen[np.isin(edges[:, 0], cv)].sum()) >= big_comp_m else max_len
         if lim_override is not None:
@@ -491,7 +491,7 @@ def connect_components(nodes, edges, cls, R: Router, max_len=250.0, min_comp_m=1
                 ln = float(np.hypot(*np.diff(poly, axis=0).T).sum())
                 if ln > lim:
                     continue
-                if accept is not None:                       # street-shape controls: (poly, pre, post) -> bool
+                if accept is not None and shape:             # street-shape controls: (poly, pre, post) -> bool
                     ends = [nodes[nb[0]] if len(nb := nbrs(v)) == 1 else None for v in (int(cv[k]), int(tgt))]
                     if not accept(poly, ends[0], ends[1]):
                         rep["shape_rejected"] = rep.get("shape_rejected", 0) + 1
@@ -536,12 +536,17 @@ def connect_components(nodes, edges, cls, R: Router, max_len=250.0, min_comp_m=1
         # network (all-pairs study, 29 Dec 2026: 22 of 3,800 runs; with the guarantee on, the town was cut to the
         # piece nearest the start, sometimes a few metres of street). The longest piece now gets an access road from
         # the start of any length under the cap, then the other pieces join as usual.
+        # The start point is a hard control and the bend limit an opt-in shape control: if no access route keeps the
+        # bend limit, the road is built without it (reported; its bends are counted by the shape measures).
         big = max(comps, key=lambda c: float(elen[np.isin(edges[:, 0], np.array(comps[c]))].sum()))
         if _join(big, lim_override=np.inf):
             rep["start_access_road"] = True
-            _passes([c for c in todo if c != big])
+        elif accept is not None and _join(big, lim_override=np.inf, shape=False):
+            rep["start_access_road"] = "bend limit relaxed"
         else:
             rep["start_access_road"] = False
+        if rep["start_access_road"]:
+            _passes([c for c in todo if c != big])
     if new_nodes:
         nodes = np.vstack([nodes, np.array(new_nodes)])
     if new_edges:

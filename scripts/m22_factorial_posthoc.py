@@ -28,7 +28,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ORIG = ROOT / "outputs" / "m22" / "factorial"
 OUT = ROOT / "outputs" / "m22" / "factorial_posthoc"
 VOLATILE = {"seconds", "utc", "host", "code_md5", "versions", "gen_seconds", "t_mains", "t_local", "t_pass", "timing",
-            "md5", "sec"}
+            "md5", "sec", "mains_s", "locals_s", "pass_s"}
 
 
 def jobs():
@@ -92,7 +92,7 @@ def _diff(a, b, path="", out=None):
     elif isinstance(a, list) and isinstance(b, list) and len(a) == len(b):
         for i, (u, v) in enumerate(zip(a, b)):
             _diff(u, v, f"{path}[{i}]", out)
-    elif a != b:
+    elif a != b and not (isinstance(a, float) and isinstance(b, float) and a != a and b != b):   # NaN == NaN here
         out.append(path)
     return out
 
@@ -114,7 +114,7 @@ def compare():
         b = _strip(json.loads(gzip.decompress(fn.read_bytes())))
         d = _diff(a, b)
         res.append({"kind": kind, "job": j, "status": "unchanged" if not d else "changed", "n_diff": len(d),
-                    "first_diffs": d[:5]})
+                    "first_diffs": d[:12]})
     (OUT / "compare.json").write_text(json.dumps(res, indent=1))
     from collections import Counter
     print(json.dumps({k: dict(Counter(r["status"] for r in res if r["kind"] == k))
