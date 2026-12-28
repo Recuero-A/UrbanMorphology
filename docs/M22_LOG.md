@@ -2017,3 +2017,12 @@ differs in the records).
 * Every hard control is at 100 % in every pair, including start on the network. The one exception is "every street
   joined to the mains", 98.75 %: it misses only in towns with no main road, where it is undefined; one piece is 100 %.
 * Figures redrawn with the "joined to mains" panel titled accordingly (pre-registered and post-hoc versions).
+
+**Bracketing check, A0 (C1, 29 Dec).** Median junctions/km² at ×0.5 → ×2: 15.7 → 351.6, so it spans the range (96 % of
+folds 1–4 towns inside); no widening. The sweep is erratic:
+* one failed run (DUC_1539 ×0.75, empty pass output);
+* DUC_1397 at ×1 has 0 junctions;
+* DUC_1539 gets sparser as the knob rises (68 → 33 → 27).
+
+Matched-density interpolation will be noisy for A0. In evaluation, a failed run is replaced by the nearest successful
+setting (D6).
