@@ -1,0 +1,143 @@
+{
+ "frozen_utc": "2026-12-28T18:16:49Z",
+ "rule": "docs/M22_HEAD2HEAD_PROTOCOL.md \u00a712 D3-D6; selection outputs/m22/h2h/tuning/selection_*.json; bracketing outputs/m22/h2h/tuning/bracketing.json",
+ "bracket_range": {
+  "P10": 26.33355669265757,
+  "P90": 148.3579678935004,
+  "towns": 111
+ },
+ "arms": {
+  "galin_P": {
+   "cfg": "C9",
+   "params": {
+    "detour": 2.5,
+    "alpha": 16.0
+   },
+   "knobs": [
+    0.25,
+    0.5625,
+    1.0,
+    2.25,
+    4.0
+   ],
+   "widened": true,
+   "flag": "",
+   "median_junctions_lowest_highest": [
+    5.26,
+    124.73
+   ],
+   "spans": false,
+   "share_folds1to4_inside": 0.829
+  },
+  "tracer": {
+   "cfg": "C11",
+   "params": {
+    "terrain_w": 0.75
+   },
+   "knobs": [
+    0.25,
+    0.5625,
+    1.0,
+    2.25,
+    4.0
+   ],
+   "widened": true,
+   "flag": "",
+   "median_junctions_lowest_highest": [
+    72.78,
+    677.27
+   ],
+   "spans": false,
+   "share_folds1to4_inside": 0.468
+  },
+  "lcp": {
+   "cfg": "C7",
+   "params": {
+    "nb": 8
+   },
+   "knobs": [
+    0.25,
+    0.5625,
+    1.0,
+    2.25,
+    4.0
+   ],
+   "widened": true,
+   "flag": "",
+   "median_junctions_lowest_highest": [
+    1.5,
+    218.72
+   ],
+   "spans": true,
+   "share_folds1to4_inside": 0.973
+  },
+  "citygen": {
+   "cfg": "C8",
+   "params": {
+    "hw_branch": 0.15
+   },
+   "knobs": [
+    0.25,
+    0.5625,
+    1.0,
+    2.25,
+    4.0
+   ],
+   "widened": true,
+   "flag": "",
+   "median_junctions_lowest_highest": [
+    26.35,
+    97.55
+   ],
+   "spans": false,
+   "share_folds1to4_inside": 0.622
+  },
+  "learned_A0": {
+   "cfg": "C1",
+   "params": {},
+   "knobs": [
+    0.5,
+    0.75,
+    1.0,
+    1.5,
+    2.0
+   ],
+   "widened": false,
+   "flag": "C1 by D6 (no eligible finalist)",
+   "median_junctions_lowest_highest": [
+    15.67,
+    351.57
+   ],
+   "spans": true,
+   "share_folds1to4_inside": 0.964
+  }
+ },
+ "ours": {
+  "frozen_by": "protocol \u00a74.3 + amendment E (29 Dec)",
+  "knobs": [
+   0.5,
+   0.75,
+   1.0,
+   1.5,
+   2.0
+  ],
+  "median_junctions_lowest_highest": [
+   9.06,
+   103.29
+  ],
+  "spans": false,
+  "share_folds1to4_inside": 0.73
+ },
+ "sha256": {
+  "scripts/m22_h2h.py": "6133cc30e6bccff343e4992ccc45c48da9706ac4c31e004085f17b9efbec55b9",
+  "scripts/m18_external.py": "65caffd3f989f1b0f49e127a451f4d0ed8a58292fe5f593ff14acd37e4209987",
+  "scripts/m18_ext_leastcostpath.R": "5353f91df52880e7bd0fb13cf3aaefc31bd5760a1563027f7618fc5f24c65f82",
+  "scripts/m18_citygen/runner.ts": "b015626a1b2fc4dbc0214b088d6c6c406453ec34495e78c266fa2ce00edb4280",
+  "src/urbanmorph/graphs/procedural_terrain.py": "2cd0462b087edaaeecce9630883cf8bdc063b8eb9b78dc59d8a8c1474341cbd6",
+  "src/urbanmorph/graphs/field_tracer.py": "64655acfa676ef209bca2dab934ba492d433bfbdf40eb156dff735cf44af2335",
+  "src/urbanmorph/graphs/main_roads.py": "ed7e93880603897e7f1d01a9c3d8fa79f124b471d6130a1156cbf4e95370def0",
+  "scripts/m22_hier.py": "1e452b63bbd86d9aafd1d585d2a7a0cda83a7199da61d8fe7a383a0a3e0e98b1",
+  "scripts/m22_e3.py": "d8ae42f7cc01fb926bffc288847277d1747adbf99d635b1d18e12ed0254dfc49",
+  "configs/m22_h2h_grids.json": "7295c608c12d6cddfe0092c740b6248903ebb66360dc073c37ca5a76950651e4"
+ }
+}

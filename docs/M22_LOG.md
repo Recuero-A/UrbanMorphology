@@ -2049,3 +2049,23 @@ range to span 26.3 – 148.4):
 * **Ours fails the same check.** At ×2 our median town has 103 junctions/km², below the training towns' P90 of 148, so
   the densest towns can only be compared at our ×2 setting (flagged, as for the baselines). The protocol does not let
   ours be widened; this is reported as a limitation of our density control.
+
+**Bracketing, last two arms, and freeze (29 Dec).** The restarted runs: 48 / 48 done, no failure.
+* Least-cost paths (C7, widened): 1.5 → 218.7, spans (97 % of folds 1–4 towns inside).
+* citygen (C8, widened): 26.3 → 97.6, does not span (62 % inside). In the denser towns its growth queue empties at a
+  fixed size whatever the target: DUC_1539 stops at 435 segments, 17.0 km, "queue empty", from ×0.5625 to ×4. So
+  citygen cannot make dense towns there; this is a property of its growth rule under the 12 % cap, reported per town.
+* **Task A baselines frozen** in `configs/m22_h2h_frozen_taskA.json`: configuration, parameters, knob settings, the
+  bracketing numbers, and the sha256 of every arm file (server copy identical to the Mac):
+
+  | Arm | Configuration | Settings |
+  |---|---|---|
+  | Galin P | C9 | ×0.25 … ×4 |
+  | tracer | C11 | ×0.25 … ×4 |
+  | least-cost paths | C7 | ×0.25 … ×4 |
+  | citygen | C8 | ×0.25 … ×4 |
+  | A0 | C1 (flagged, D6) | ×0.5 … ×2 |
+  | ours (frozen by §4.3 + amendment E) | — | ×0.5 … ×2 |
+
+* D8 still holds: no development-town run until the remaining Task A arms (rule infill, Emilien-style hierarchy, Gu
+  2024 retrained under B2, NTG-style) are declared, tuned the same way and frozen.
