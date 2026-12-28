@@ -143,6 +143,16 @@ GUIDE = dict(k_dens=1.0, eps=0.1, ref=0.5, k_steep=6.0, k_stop=1.5, stop_ref=0.1
              k_crowd=1.0, crowd_m=35.0, crowd_free=2)
 GUIDE.update(json.loads(os.environ.get("HIER_GUIDE", "{}")))
 
+# street-shape controls (docs/M22_LOG.md "Street-shape controls", 25 Dec 2026): all off by default (earlier results
+# unchanged). max_bend: largest turn (deg) of a street within ~20 m except at junctions; switchbacks / min_leg: a router
+# route may turn sharper only as a switchback whose legs are >= min_leg m; min_block: faces of the drivable network below
+# this area (m2) are opened by removing one bounding chain of local streets; k_bend: guide penalty; hook_m: hook trimming.
+SHAPE = dict(max_bend=None, k_bend=6.0, switchbacks=True, min_leg=40.0, min_block=None, hook_m=30.0, bend_inside=True,
+             resample=0)
+SHAPE_RECOMMENDED = dict(max_bend=60.0, switchbacks=True, min_leg=40.0, min_block=2500.0)
+SHAPE.update(json.loads(os.environ.get("HIER_SHAPE", "{}")))
+SHARP_STEP, SHARP_ARM = 5.0, 10.0
+
 
 class Guide:
     """v2 guidance of the learned local stage (no retraining): a candidate continuation u -> q gets
@@ -158,12 +168,63 @@ class Guide:
         return ndimage.map_coordinates(g["dens"], [(H * 8.0 - p[:, 1]) / 8.0 - 0.5, p[:, 0] / 8.0 - 0.5], order=1,
                                        mode="nearest")
 
+    def run(self, seed=0, *args, **kwargs):
+        self._bend_rng = np.random.default_rng([int(seed), 22])     # own stream: other draws unchanged
+        return super().run(seed, *args, **kwargs)                     # arguments passed through unchanged
+
+    def _resample_sharp(self, i, s, u, hd, prop, b, out):
+        """Dev change 3 (docs/M22_LOG.md 28 Dec): when EVERY live candidate is sharper than max_bend, draw up to
+        SHAPE["resample"] x K extra continuations from the model's own mixture (row b) and swap them in for sharp ones
+        (keeping their class / structure); K stays fixed, so the continue-vs-STOP balance is unchanged."""
+        from urbanmorph.graphs.tc_sampler import DISP_SCALE, rotate
+        live = [j for j, c in enumerate(out) if np.isfinite(c["lw"]) and c["o"]["kind"] != "dropped"]
+        if not live:
+            return out
+        a = np.asarray(s.nodes[u], float)
+        Q = np.array([np.asarray(out[j]["o"]["q"], float) for j in live])
+        pen = bend_violations(s, u, a, Q, [out[j] for j in live], SHAPE["max_bend"])
+        if not pen.all():
+            return out
+        self.stats[i]["bend_resample_events"] += 1
+        lp, mu, ls, rho = (np.asarray(x[b].detach().numpy() if hasattr(x, "detach") else x[b], float) for x in prop["mix"])
+        w = np.exp(lp - lp.max())
+        w /= w.sum()
+        todo = list(live)
+        rng = getattr(self, "_bend_rng", None) or np.random.default_rng(22)
+        K = len(out)
+        for _ in range(int(SHAPE["resample"])):
+            comp = rng.choice(len(w), size=K, p=w)
+            e = rng.standard_normal((K, 2))
+            sd, r_ = np.exp(ls[comp]), rho[comp]
+            d = mu[comp] + sd * np.stack([e[:, 0], r_ * e[:, 0] + np.sqrt(1 - r_ ** 2) * e[:, 1]], -1)
+            for k in range(K):
+                if not todo:
+                    break
+                j = todo[0]
+                dd = rotate(d[k] * DISP_SCALE, hd)
+                o, st, lw, reason = self.evaluate_candidate(i, s, u, dd, out[j]["cls"], out[j]["st"])
+                self.stats[i]["bend_resample_draws"] += 1
+                if not np.isfinite(lw) or o["kind"] == "dropped":
+                    continue
+                c = {"o": o, "st": st, "cls": out[j]["cls"], "lw": lw, "reason": reason, "logp": out[j]["logp"],
+                     "dd": dd}
+                if bend_violations(s, u, a, np.asarray(o["q"], float)[None], [c], SHAPE["max_bend"])[0]:
+                    continue
+                out[j] = c
+                todo.pop(0)
+                self.stats[i]["bend_resample_swaps"] += 1
+            if len(todo) < len(live):                    # at least one straighter option found: stop drawing
+                break
+        return out
+
     def candidates(self, i, s, u, hd, prop, b):
         from urbanmorph.graphs.main_roads import seg_grades
         out = super().candidates(i, s, u, hd, prop, b)
         g = getattr(self, "guide", None)
         if g is None or not len(out):
             return out
+        if SHAPE["max_bend"] is not None and SHAPE.get("resample", 0) and not prop.get("_rollout"):
+            out = self._resample_sharp(i, s, u, hd, prop, b, out)
         a = np.asarray(s.nodes[u], float)
         live = [c for c in out if np.isfinite(c["lw"]) and c["o"]["kind"] != "dropped"]
         if live:
@@ -179,14 +240,282 @@ class Guide:
                     v = c["o"].get("v", -1)
                     cnt = int((np.hypot(*(Nn - Q[j]).T) < GUIDE["crowd_m"]).sum()) - (v >= 0)
                     add[j] -= GUIDE["k_crowd"] * max(0, cnt - GUIDE["crowd_free"])
+            if SHAPE["max_bend"] is not None and SHAPE.get("bend_inside", True):
+                # bend control inside the redistribution (dev-site change 2): it only moves weight to straighter
+                # candidates and never adds STOP mass, so a street end that the model turns into a T still grows
+                add = add - SHAPE["k_bend"] * bend_violations(s, u, a, Q, live, SHAPE["max_bend"])
             if GUIDE.get("renorm", 1):              # redistribute among candidates only: continue-vs-STOP mass kept
                 m0, m1 = lw0.max(), (lw0 + add).max()
                 add = add + (m0 + np.log(np.exp(lw0 - m0).sum())) - (m1 + np.log(np.exp(lw0 + add - m1).sum()))
             for c, a_ in zip(live, add):
                 c["lw"] += float(a_)
+            if SHAPE["max_bend"] is not None and not SHAPE.get("bend_inside", True):
+                pen = bend_violations(s, u, a, Q, live, SHAPE["max_bend"])   # first dev version: after (adds STOP)
+                for c, p_ in zip(live, pen):
+                    c["lw"] -= SHAPE["k_bend"] * float(p_)
         du = float(self._d(a)[0])
         out.stop_lw = getattr(out, "stop_lw", 0.0) + GUIDE["k_stop"] * (1 - min(1.0, du / GUIDE["stop_ref"]))
         return out
+
+
+def turn_deg(d1, d2):
+    """Turn (deg, 0 = straight on) from direction d1 to direction d2 (row-wise)."""
+    d1, d2 = np.atleast_2d(d1), np.atleast_2d(d2)
+    return np.degrees(np.abs(np.arctan2(d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0], (d1 * d2).sum(1))))
+
+
+def bend_violations(s, u, a, Q, live, max_bend):
+    """Per live candidate u -> q: 1 if it makes a bend sharper than max_bend at u (u has only its incoming street) or at
+    a dead-end tip it merges onto (turn measured at the tip), else 0. Junctions are never limited."""
+    pen = np.zeros(len(live))
+    p = s.parent[u] if u < len(s.parent) else -1
+    if p is not None and p >= 0 and len(s.adj[u]) == 1:
+        din = a - s.nodes[p]
+        if np.hypot(*din) > 1e-6:
+            pen += turn_deg(np.repeat(din[None], len(Q), 0), Q - a) > max_bend
+    for j, c in enumerate(live):
+        v = c["o"].get("v", -1)
+        if v is not None and v >= 0 and v != u and len(s.adj[v]) == 1:
+            w = next(iter(s.adj[v]))
+            if w != u and turn_deg(s.nodes[v] - s.nodes[w], a - s.nodes[v])[0] > max_bend:
+                pen[j] = 1.0
+    return np.minimum(pen, 1.0)
+
+
+def sharp_positions(P, max_bend):
+    """(arc positions of the sharp bends, length) of polyline P: resampled every 5 m, a bend is a run of points where the
+    direction over the 10 m before vs the 10 m after turns by more than max_bend (the street-shape diagnosis measure)."""
+    P = np.asarray(P, float)
+    seg = np.hypot(*np.diff(P, axis=0).T)
+    P = P[np.r_[True, seg > 1e-6]]
+    seg = seg[seg > 1e-6]
+    s = np.r_[0, np.cumsum(seg)]
+    if len(P) < 3 or s[-1] < 2 * SHARP_ARM + SHARP_STEP:
+        return np.zeros(0), float(s[-1])
+    t = np.arange(0, s[-1] + 1e-9, SHARP_STEP)
+    Q = np.c_[np.interp(t, s, P[:, 0]), np.interp(t, s, P[:, 1])]
+    m = int(SHARP_ARM / SHARP_STEP)
+    ang = turn_deg(Q[m:-m] - Q[:-2 * m], Q[2 * m:] - Q[m:-m])
+    f = np.r_[0, (ang > max_bend).astype(int), 0]
+    r0, r1 = np.flatnonzero(np.diff(f) == 1), np.flatnonzero(np.diff(f) == -1)
+    return t[(r0 + r1 - 1) // 2 + m], float(s[-1])
+
+
+def route_ok(poly, pre=None, post=None):
+    """Street-shape check of a router route (slope-rule detour, connector, closing link): every sharp bend (> max_bend,
+    also at the joins with the street before (pre) / after (post)) must be a switchback with legs >= min_leg."""
+    mb = SHAPE["max_bend"]
+    if mb is None:
+        return True
+    P = np.asarray(poly, float)
+    if pre is not None:
+        P = np.vstack([pre, P])
+    if post is not None:
+        P = np.vstack([P, post])
+    pos, total = sharp_positions(P, mb)
+    if not len(pos):
+        return True
+    if not SHAPE["switchbacks"]:
+        return False
+    return bool((np.diff(np.r_[0.0, pos, total]) >= SHAPE["min_leg"]).all())
+
+
+def graph_chains(n, E):
+    """Streets between junctions / ends: list of (node ids, edge ids) through degree-2 nodes (pure cycles skipped)."""
+    adj = [[] for _ in range(n)]
+    for k, (a, b) in enumerate(E):
+        adj[a].append((b, k))
+        adj[b].append((a, k))
+    deg = np.array([len(x) for x in adj])
+    seen = np.zeros(len(E), bool)
+    out = []
+    for s0 in np.flatnonzero((deg != 2) & (deg > 0)):
+        for v, k in adj[s0]:
+            if seen[k]:
+                continue
+            ids, ks, u = [int(s0), int(v)], [k], v
+            seen[k] = True
+            while deg[u] == 2:
+                (w1, k1), (w2, k2) = adj[u]
+                w, kk = (w2, k2) if k1 == ks[-1] else (w1, k1)
+                if seen[kk]:
+                    break
+                seen[kk] = True
+                ids.append(int(w))
+                ks.append(kk)
+                u = w
+            out.append((ids, ks))
+    return out
+
+
+def trim_hooks(nodes, edges, cls, given_mask):
+    """Bend control clean-up: a local dead-end tip edge <= hook_m that turns more than max_bend at its inner (degree-2)
+    node is removed; twice. Returns (edges, cls, given_mask, n_removed)."""
+    mb = SHAPE["max_bend"]
+    if mb is None or not len(edges):
+        return edges, cls, given_mask, 0
+    n_rm = 0
+    for _ in range(2):
+        n = len(nodes)
+        deg = np.bincount(edges.ravel(), minlength=n)
+        ln = np.hypot(*(nodes[edges[:, 0]] - nodes[edges[:, 1]]).T)
+        inc = [[] for _ in range(n)]
+        for k, (a, b) in enumerate(edges):
+            inc[a].append(k)
+            inc[b].append(k)
+        drop = np.zeros(len(edges), bool)
+        for k, (a, b) in enumerate(edges):
+            if cls[k] != 2 or given_mask[k] or ln[k] > SHAPE["hook_m"]:
+                continue
+            for t, v in ((a, b), (b, a)):
+                if deg[t] == 1 and deg[v] == 2:
+                    k2 = inc[v][0] if inc[v][1] == k else inc[v][1]
+                    w = edges[k2, 0] if edges[k2, 1] == v else edges[k2, 1]
+                    if turn_deg(nodes[v] - nodes[w], nodes[t] - nodes[v])[0] > mb:
+                        drop[k] = True
+        if not drop.any():
+            break
+        n_rm += int(drop.sum())
+        edges, cls, given_mask = edges[~drop], cls[~drop], given_mask[~drop]
+    return edges, cls, given_mask, n_rm
+
+
+def open_tiny_blocks(nodes, edges, cls, rounds=8):
+    """Minimum block size control: faces of the drivable network (classes 0-2) smaller than min_block are opened by
+    removing one bounding chain of local streets (class 2, junction to junction, never a main road or path); the shortest
+    removable chain first (ties: the larger neighbouring face); a chain is removable only if different faces lie on its
+    two sides (so it is not a bridge); removals that still split the drivable network are undone. Returns
+    (edges, cls, report)."""
+    mb = SHAPE["min_block"]
+    rep = {"tiny_before": 0, "tiny_after": 0, "chains_removed": 0, "km_removed": 0.0, "restored": 0, "rounds": 0}
+    if not mb or not len(edges):
+        return edges, cls, rep
+    import shapely
+    nodes = np.asarray(nodes, float)
+    for rnd in range(rounds):
+        drv = np.flatnonzero(cls != 3)
+        E = edges[drv]
+        faces = shapely.get_parts(shapely.polygonize(shapely.get_parts(shapely.union_all(shapely.linestrings(nodes[E])))))
+        area = shapely.area(faces)
+        tiny = np.flatnonzero(area < mb)
+        if rnd == 0:
+            rep["tiny_before"] = int(len(tiny))
+        if not len(tiny):
+            break
+        rep["rounds"] = rnd + 1
+        ch = graph_chains(len(nodes), E)
+        # the two faces beside each chain: points 0.5 m left / right of the middle of its longest segment
+        mids, nrm, ok = [], [], []
+        for ids, ks in ch:
+            P = nodes[ids]
+            d = np.diff(P, axis=0)
+            j = int(np.argmax(np.hypot(*d.T)))
+            L = float(np.hypot(*d[j]))
+            ok.append(L > 1e-6 and (cls[drv[ks]] == 2).all())
+            mids.append((P[j] + P[j + 1]) / 2)
+            nrm.append(np.array([-d[j, 1], d[j, 0]]) / max(L, 1e-9))
+        mids, nrm = np.array(mids), np.array(nrm)
+        tree = shapely.STRtree(faces)
+
+        def face_of(pts):
+            f = np.full(len(pts), -1)
+            ii, jj = tree.query(shapely.points(pts), predicate="within")
+            f[ii] = jj
+            return f
+        fl, fr = face_of(mids + 0.5 * nrm), face_of(mids - 0.5 * nrm)
+        clen = np.array([np.hypot(*np.diff(nodes[ids], axis=0).T).sum() for ids, _ in ch])
+        mbend = SHAPE["max_bend"]
+        if mbend is not None:                            # bend control on: a removal may not leave a sharp corner
+            deg = np.bincount(E.ravel(), minlength=len(nodes))
+            nb = [[] for _ in range(len(nodes))]
+            for a_, b_ in E:
+                nb[a_].append(b_)
+                nb[b_].append(a_)
+            for c, (ids, _) in enumerate(ch):
+                if not ok[c]:
+                    continue
+                for j, nxt in ((ids[0], ids[1]), (ids[-1], ids[-2])):
+                    if deg[j] == 3:
+                        rest = list(nb[j])
+                        rest.remove(nxt)
+                        w1, w2 = rest
+                        if w1 == w2 or turn_deg(nodes[j] - nodes[w1], nodes[w2] - nodes[j])[0] > mbend:
+                            ok[c] = False
+        by_face = {}
+        for c in range(len(ch)):
+            if ok[c] and fl[c] != fr[c]:
+                for f_, g_ in ((fl[c], fr[c]), (fr[c], fl[c])):
+                    if f_ >= 0:
+                        by_face.setdefault(int(f_), []).append((clen[c], -(area[g_] if g_ >= 0 else 1e18), c, int(g_)))
+        used, pick, used_j = set(), [], set()
+        for f_ in tiny[np.argsort(area[tiny])]:
+            if int(f_) in used or int(f_) not in by_face:
+                continue
+            for _, _, c, g_ in sorted(by_face[int(f_)]):
+                ends = {ch[c][0][0], ch[c][0][-1]}
+                if (g_ not in used or g_ < 0) and not (ends & used_j):   # one removal per junction per round
+                    pick.append(c)
+                    used.update({int(f_), g_})
+                    used_j |= ends
+                    break
+        if not pick:
+            break
+        rm = np.zeros(len(edges), bool)
+        for c in pick:
+            rm[drv[ch[c][1]]] = True
+        # connectivity: undo removals whose chain ends fall into different drivable components
+        n0 = components(nodes, edges[cls != 3])[1]
+        while True:
+            keep = ~rm
+            lab, n1 = components(nodes, edges[keep & (cls != 3)])
+            if n1 <= n0:
+                break
+            back = [c for c in pick if rm[drv[ch[c][1][0]]] and lab[ch[c][0][0]] != lab[ch[c][0][-1]]]
+            if not back:
+                break
+            for c in back:
+                rm[drv[ch[c][1]]] = False
+                rep["restored"] += 1
+        rep["chains_removed"] += int(sum(rm[drv[ch[c][1][0]]] for c in pick))
+        rep["km_removed"] += float(np.hypot(*(nodes[edges[rm, 0]] - nodes[edges[rm, 1]]).T).sum() / 1000)
+        edges, cls = edges[~rm], cls[~rm]
+    drv = cls != 3
+    faces = shapely.get_parts(shapely.polygonize(shapely.get_parts(shapely.union_all(shapely.linestrings(nodes[edges[drv]])))))
+    rep["tiny_after"] = int((shapely.area(faces) < mb).sum())
+    return edges, cls, rep
+
+
+def shape_measures(N, E, C, poly, land, max_bend=60.0, min_block=2500.0):
+    """Street-shape measures (fixed in the log): sharp bends (> max_bend within ~20 m) per km of drivable street between
+    junctions (chains whose middle lies in poly), drivable-network faces whose centroid lies in poly: blocks and tiny
+    blocks (< min_block) per km2 of land, share of blocks >= min_block. Coordinates as poly."""
+    import shapely
+    N, E, C = np.asarray(N, float).reshape(-1, 2), np.asarray(E, int).reshape(-1, 2), np.asarray(C, int)
+    E = E[C != 3]
+    out = {"sharp_bends_per_km": float("nan"), "tiny_blocks_per_km2": float("nan"), "blocks_ge_min_share": float("nan"),
+           "shape_street_km": 0.0}
+    if not len(E):
+        return out
+    nb, km = 0, 0.0
+    for ids, _ in graph_chains(len(N), E):
+        P = N[ids]
+        mid = P[len(P) // 2]
+        if not shapely.contains_xy(poly, mid[0], mid[1]):
+            continue
+        pos, total = sharp_positions(P, max_bend)
+        nb += len(pos)
+        km += total / 1000
+    faces = shapely.get_parts(shapely.polygonize(shapely.get_parts(shapely.union_all(shapely.linestrings(N[E])))))
+    if len(faces):
+        c = shapely.get_coordinates(shapely.centroid(faces))
+        a = shapely.area(faces)[shapely.contains_xy(poly, c[:, 0], c[:, 1])]
+    else:
+        a = np.zeros(0)
+    out.update(sharp_bends_per_km=nb / km if km else float("nan"), shape_street_km=km,
+               tiny_blocks_per_km2=float((a < min_block).sum() / land) if land else float("nan"),
+               blocks_per_km2_shape=float(len(a) / land) if land else float("nan"),
+               blocks_ge_min_share=float((a >= min_block).mean()) if len(a) else float("nan"))
+    return out
 
 
 class MaskClasses:
@@ -272,7 +601,29 @@ def components(nodes, edges):
     return lab, len(np.unique(lab[edges.ravel()]))
 
 
-def guarantee(nodes, edges, cls, given_mask, max_drive, max_path, stairs, guarantee_drivable, z8, w8):
+def network_labels(nodes, edges, lab, given_mask, anchor=None, rep=None):
+    """Component labels that count as "the network" a piece must reach: those of the given main roads; if there are
+    none (a town whose main-road stage routes 0 km, e.g. a single terminal), the piece nearest the anchor (the
+    developer's start point) or, without an anchor, the longest piece (E3 bug fix, docs/M22_LOG.md 27 Dec 2026).
+    edges: the edges lab was computed on, given_mask aligned with them."""
+    if given_mask.any():
+        return set(lab[edges[given_mask].ravel()].tolist())
+    if not len(edges):
+        return set()
+    if anchor is not None:
+        used = np.unique(edges.ravel())
+        v = used[int(np.argmin(np.hypot(*(nodes[used] - np.asarray(anchor, float).reshape(2)).T)))]
+        if rep is not None:
+            rep["no_mains_anchor"] = "start"
+        return {int(lab[v])}
+    L = np.hypot(*(nodes[edges[:, 0]] - nodes[edges[:, 1]]).T)
+    tot = np.bincount(lab[edges[:, 0]], weights=L)
+    if rep is not None:
+        rep["no_mains_anchor"] = "longest piece"
+    return {int(np.argmax(tot))}
+
+
+def guarantee(nodes, edges, cls, given_mask, max_drive, max_path, stairs, guarantee_drivable, z8, w8, anchor=None):
     """v2 pass: steep dead-end tips removed; other steep local edges rerouted under the cap (detour <= 4 x length + 100 m) /
     path only if stairs allowed, no reroute and the edge is needed for connectivity / else removed;
     grade-capped connectors; minimum piece length; connectivity guarantee; hard final validator.
@@ -290,6 +641,13 @@ def guarantee(nodes, edges, cls, given_mask, max_drive, max_path, stairs, guaran
     n0 = len(nodes)
     deg = np.bincount(edges.ravel(), minlength=len(nodes))
     rep["removed_steep_tip"] = 0
+    shape_on = SHAPE["max_bend"] is not None
+    if shape_on:
+        rep["shape_rejected_detours"] = 0
+        inc = [[] for _ in range(len(nodes))]
+        for k_, (a_, b_) in enumerate(edges):
+            inc[a_].append(b_)
+            inc[b_].append(a_)
     cand_path = []
     for k in np.flatnonzero(steep):
         a, b = edges[k]
@@ -298,7 +656,17 @@ def guarantee(nodes, edges, cls, given_mask, max_drive, max_path, stairs, guaran
             rep["removed_steep_tip"] += 1
             continue
         ln = float(np.hypot(*(nodes[a] - nodes[b])))
+        acc = None
+        if shape_on:                                    # street-shape control: the detour must keep the bend limit
+            pre = [w for w in inc[a] if w != b]
+            post = [w for w in inc[b] if w != a]
+            pre = nodes[pre[0]] if len(pre) == 1 else None
+            post = nodes[post[0]] if len(post) == 1 else None
+            acc = (pre, post)
         poly = capped_route(R, nodes[a], nodes[b], 4 * ln + 100)
+        if poly is not None and acc is not None and not route_ok(poly, *acc):
+            rep["shape_rejected_detours"] += 1
+            poly = None
         if poly is not None:
             ids = [int(a)]
             for p in poly[1:-1]:
@@ -333,7 +701,9 @@ def guarantee(nodes, edges, cls, given_mask, max_drive, max_path, stairs, guaran
         given_mask = np.r_[given_mask, np.zeros(len(new_edges), bool)]
     rep["path_km"] = float(np.hypot(*(nodes[edges[cls == 3, 0]] - nodes[edges[cls == 3, 1]]).T).sum() / 1000)
     drv0 = cls != 3
-    nodes, Ed, Cd, conn = connect_components(nodes, edges[drv0], cls[drv0], R)
+    nodes, Ed, Cd, conn = connect_components(nodes, edges[drv0], cls[drv0], R,
+                                             accept=route_ok if SHAPE["max_bend"] is not None else None,
+                                             seed_xy=None if given_mask.any() else anchor)
     k = len(Ed) - int(drv0.sum())
     if k:
         edges = np.vstack([edges, Ed[-k:]])
@@ -344,7 +714,7 @@ def guarantee(nodes, edges, cls, given_mask, max_drive, max_path, stairs, guaran
     if guarantee_drivable:
         drv = cls != 3
         lab, _ = components(nodes, edges[drv])
-        main_lab = set(lab[edges[given_mask].ravel()].tolist())
+        main_lab = network_labels(nodes, edges[drv], lab, given_mask[drv], anchor, rep)
         off = drv & ~np.isin(lab[edges[:, 0]], list(main_lab))
         keep[off] = False
         rep["removed_disconnected"] = int(off.sum())
@@ -358,6 +728,8 @@ def guarantee(nodes, edges, cls, given_mask, max_drive, max_path, stairs, guaran
         orphan = (cls == 3) & ~np.isin(lab[edges[:, 0]], list(ok_lab))
         rep["removed_orphan_paths"] = int(orphan.sum())
         edges, cls, given_mask = edges[~orphan], cls[~orphan], given_mask[~orphan]
+    if SHAPE["max_bend"] is not None:                    # bend control clean-up: hooks at dead-end tips
+        edges, cls, given_mask, rep["hooks_trimmed"] = trim_hooks(nodes, edges, cls, given_mask)
     # hard final validator on the declared measure
     g = validate(nodes, edges, z8, None)
     drv = cls != 3
@@ -380,7 +752,7 @@ def guarantee(nodes, edges, cls, given_mask, max_drive, max_path, stairs, guaran
 STAIRS_GRADE = 0.20      # path edges steeper than this are stairs (derived from the declared measure, never stored)
 
 
-def guarantee_walking(nodes, edges, cls, given_mask, max_drive, max_path, z8, w8, stairs_grade=STAIRS_GRADE):
+def guarantee_walking(nodes, edges, cls, given_mask, max_drive, max_path, z8, w8, stairs_grade=STAIRS_GRADE, anchor=None):
     """docs/M22_LOG.md "Walking-town setting (design)": cars guaranteed only on the mains; a local edge is a street
     (class 2) if <= max_drive and drivably connected to the mains, else a path (class 3) if <= max_path, else rerouted
     under max_path (detour <= 4 x length + 100 m, class 3), else removed. Walking connectors (path cap) join pieces;
@@ -420,12 +792,13 @@ def guarantee_walking(nodes, edges, cls, given_mask, max_drive, max_path, z8, w8
     # cars only where the mains reach: streets not drivably connected to the mains become paths
     drv = cls != 3
     lab, _ = components(nodes, edges[drv])
-    mlab = set(lab[edges[given_mask].ravel()].tolist())
+    mlab = network_labels(nodes, edges[drv], lab, given_mask[drv], anchor, rep)
     off = drv & ~given_mask & ~np.isin(lab[edges[:, 0]], list(mlab))
     cls[off] = 3
     rep["street_to_path_unconnected"] = int(off.sum())
     # walking connectors (path cap); the connector routine treats every edge as one network
-    nodes, Ea, Ca, conn = connect_components(nodes, edges, np.where(given_mask, 0, 2), Rw)
+    nodes, Ea, Ca, conn = connect_components(nodes, edges, np.where(given_mask, 0, 2), Rw,
+                                             seed_xy=None if given_mask.any() else anchor)
     k = len(Ea) - len(edges)
     if k:
         edges = np.vstack([edges, Ea[-k:]])
@@ -433,7 +806,7 @@ def guarantee_walking(nodes, edges, cls, given_mask, max_drive, max_path, z8, w8
         given_mask = np.r_[given_mask, np.zeros(k, bool)]
     rep["connectors"] = conn
     lab, npc = components(nodes, edges)
-    mlab = set(lab[edges[given_mask].ravel()].tolist())
+    mlab = network_labels(nodes, edges, lab, given_mask, anchor, rep)
     el = np.hypot(*(nodes[edges[:, 0]] - nodes[edges[:, 1]]).T)
     pl = [c for c in set(lab[edges[:, 0]].tolist())]
     rep["walk_pieces"] = len(pl)
@@ -497,6 +870,13 @@ def block_closure(nodes, edges, cls, max_drive, z8, w8, walk=False):
     tree = shapely.STRtree(tree_lines)
     added_lines, new_nodes, new_edges = [], [], []
     rep = {"dead_ends": int(len(dead)), "closed": 0, "closure_km": 0.0}
+    shape_on = SHAPE["max_bend"] is not None
+    if shape_on:
+        rep["shape_rejected"] = 0
+        inc = [[] for _ in range(n)]
+        for a_, b_ in edges[drv]:
+            inc[a_].append(b_)
+            inc[b_].append(a_)
     cand_nodes = np.flatnonzero(dn)
     for a in dead:
         d = np.hypot(*(nodes[cand_nodes] - nodes[a]).T)
@@ -511,8 +891,14 @@ def block_closure(nodes, edges, cls, max_drive, z8, w8, walk=False):
             b, sd = int(cn[j]), float(cd[j])
             lim = min(CLOSE["max_len"], 2 * sd + CLOSE["slack"])
             poly = capped_route(R, nodes[a], nodes[b], lim)
-            if poly is None:
+            if poly is None or len(poly) < 2:           # < 2: the two nodes sit at the same spot (no route to draw)
                 continue
+            if shape_on:                                # street-shape control: no sharp turn at the joined tip(s)
+                pre = nodes[inc[a][0]] if len(inc[a]) == 1 else None
+                post = nodes[inc[b][0]] if len(inc[b]) == 1 else None
+                if not route_ok(poly, pre, post):
+                    rep["shape_rejected"] += 1
+                    continue
             ln = shapely.linestrings(poly)
             hit = [k for k in tree.query(ln, predicate="intersects") if not (set(edges[k]) & {int(a), b})]
             if hit or any(shapely.intersects(ln, q) for q in added_lines):

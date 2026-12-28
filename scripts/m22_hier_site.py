@@ -298,19 +298,22 @@ def run(arm, seed, ckpt="", tag=""):
     if H.MODEL:
         dom["built"] = d4
     sm = H.local_sampler(SITE, seed, dom, anchor, guide)
-    gs = sm.run(seed)
+    cap = int(os.environ["HIER_ROUND_CAP"]) if os.environ.get("HIER_ROUND_CAP") else None   # smoke only
+    gs = sm.run(seed, cap) if cap is not None else sm.run(seed)
     t2 = time.time()
     gj = graph_to_json(gs[0])
     N = np.asarray(gj["nodes"], float).reshape(-1, 2)
     Eg = np.asarray(gj["edges"], int).reshape(-1, 2)
     Cg = np.asarray(gj["cls"], int)
     Eg, Cg, cut0 = crop_region(N, Eg, Cg, mask4, L)
+    raw = ({"nodes": N.tolist(), "edges": Eg.tolist(), "cls": Cg.tolist()}   # opt-in audit: local plan before the pass
+           if os.environ.get("HIER_SAVE_RAW") else None)
     given = np.isin(Cg, (0, 1))
     stairs = True
     if walking:
-        N, E2_, C2, _, rep = H.guarantee_walking(N, Eg, Cg, given, GP / 100, max_path, z8, w8)
+        N, E2_, C2, _, rep = H.guarantee_walking(N, Eg, Cg, given, GP / 100, max_path, z8, w8, anchor=sp[0])
     else:
-        N, E2_, C2, _, rep = H.guarantee(N, Eg, Cg, given, GP / 100, max_path, stairs, True, z8, w8)
+        N, E2_, C2, _, rep = H.guarantee(N, Eg, Cg, given, GP / 100, max_path, stairs, True, z8, w8, anchor=sp[0])
     conn = rep.pop("connectors")
     E2_, C2, cut1 = crop_region(N, E2_, C2, mask4, L)
     if walking:
@@ -333,6 +336,8 @@ def run(arm, seed, ckpt="", tag=""):
            "pass": rep, "connectors": conn, "guide": H.GUIDE,
            "gen": measures(N, E2_, C2, Cpoly, F, land, z8),
            "graph": {"nodes": N.tolist(), "edges": E2_.tolist(), "cls": C2.tolist()}, "closure": None}
+    if raw is not None:
+        rec["raw_local"] = raw
     if arm in ("tngl", "walk"):
         Nc, Ec, Cc, crep = H.block_closure(N, E2_, C2, max_path if walking else GP / 100, z8, w8, walk=walking)
         Ec, Cc, crep["cropped_outside_limits"] = crop_region(Nc, Ec, Cc, mask4, L)
@@ -340,6 +345,11 @@ def run(arm, seed, ckpt="", tag=""):
             Ec, Cc, crep["removed_unreachable_after_crop"] = prune_on_foot(Nc, Ec, Cc)
         rec["closure"] = {"report": crep, "gen": measures(Nc, Ec, Cc, Cpoly, F, land, z8),
                           "graph": {"nodes": Nc.tolist(), "edges": Ec.tolist(), "cls": Cc.tolist()}}
+        if H.SHAPE["min_block"]:                     # street-shape control: minimum block size, after closure
+            Eb, Cb, brep = H.open_tiny_blocks(Nc, Ec, Cc)
+            rec["blocks_opened"] = {"report": brep, "gen": measures(Nc, Eb, Cb, Cpoly, F, land, z8),
+                                    "graph": {"nodes": Nc.tolist(), "edges": Eb.tolist(), "cls": Cb.tolist()}}
+    rec["shape"] = dict(H.SHAPE)
     rec.update(mains_s=t1 - t0, locals_s=t2 - t1, seconds=time.time() - t0, rounds_used=int(sm._rounds),
                host=platform.node(), utc=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
     H.put_jgz(f, rec)

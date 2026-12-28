@@ -1036,3 +1036,676 @@ Failed jobs (4): UC_1478 and DUC_18937 with density ×2, seeds 1–2. The final 
 - The generator stays flatter than real towns because the cap removes steep streets.
 - Links between main roads and blocks are still too few.
 - Only 11 of the 50 towns were unseen in training.
+
+## Street-shape diagnosis: sharp bends and tiny blocks (25 Dec 2026; descriptive, not a pre-registered test)
+
+User question after the KAIST demo: many streets bend very sharply and form tiny blocks, more visibly on hills; is this
+caused by block closure? Script `scripts/m22_bend_diag.py`; outputs `outputs/m22/hier/kaist_gungdong/bends/`.
+KAIST / Gung-dong final demo, seeds 1–3, retrained model with and without block closure, real OSM vehicular ways.
+Thresholds chosen on the day (not from a protocol): a **sharp bend** is a point where a street (between junctions,
+resampled every 5 m) turns more than 60° between the 10 m before and the 10 m after; a **tiny block** is a face of the
+drivable network smaller than 2,500 m² (50 m × 50 m). Terrain-slope bands at the point: flat < 5 %, gentle 5–15 %, steep ≥ 15 %.
+
+| | flat | gentle | steep |
+|---|---|---|---|
+| Sharp bends per km, retrained / + closure / real | 13.5 / 13.5 / 1.2 | 14.0 / 14.0 / 1.3 | 12.1 / 12.7 / 2.1 |
+| Tiny blocks per km² of land, retrained / + closure / real | 280 / 300 / 35 | 230 / 251 / 26 | 26 / 31 / 1 |
+| Tiny share of blocks, + closure / real | 0.81 / 0.41 | 0.89 / 0.56 | 0.96 / 0.20 |
+| Source of the sharp bends (+ closure): model street / slope-rule detour or connector / closing link | 96 / 3 / 1 % | 87 / 10 / 3 % | 45 / 49 / 5 % |
+
+- Block closure is **not** the main cause: it leaves sharp bends unchanged and adds 7–17 % tiny blocks.
+- The learned street model makes about 10× more sharp bends and about 8× more tiny blocks than the real streets **on every
+  slope band**, flat included; the flat area only looks city-like at the full-domain scale.
+- On steep ground about half the sharp bends come from slope-rule detours (grade-capped router on 8 m cells, detour up to
+  4 × length + 100 m), which zigzag between two fixed points.
+- About 20 % of the sharp bends are hooks within 30 m of a dead-end tip (real: 43 % of its far fewer bends).
+- Nothing in the generator limits bend sharpness or block size: the local stage samples each step (12–60 m) from the
+  learned mixture in the frame of the incoming street, then the guide cuts steps over the drive cap (× e⁻⁶) and steps
+  ending in crowded spots; the junction-angle potential (`lam_geom`) exists but is 0 and only scores junctions.
+
+## Street-shape controls: max bend angle, switchbacks, minimum block size (design, 25 Dec 2026; approved by the user; written before any code change)
+
+Reason: the diagnosis above. Three new **developer controls** (API / CLI), each **off by default in the code** so every
+earlier result is unchanged (a check requires bit-identical graphs with the controls off on two E3 jobs before any run):
+
+1. **`max_bend_deg`** (recommended setting 60°): the largest change of direction a street may make within about 20 m,
+   except at junctions. Enforced in three places:
+   * **in the local stage** (guide, no retraining): a candidate step that would turn by more than `max_bend_deg` at a
+     node that becomes a bend (the node has only its incoming street; or a merge onto a dead-end tip, turn measured at
+     the tip) gets its weight × e^(−k_bend), applied **after** the redistribution among candidates, so when every sampled
+     continuation bends too sharply the street is more likely to stop or branch; k_bend is tuned on the dev site only;
+   * **hook trimming** after the guarantee pass: a dead-end tip edge ≤ 30 m that turns more than the limit at its inner
+     node is removed (repeated once);
+   * **router output** (slope-rule detours, grade-capped connectors, closing links): see 2.
+2. **`switchbacks`** (recommended on, `min_leg_m` = 40 m): a route from the grade-capped router is accepted only if
+   every sharp turn (> `max_bend_deg`, at the vertices of the string-pulled route) is a proper switchback, i.e. the legs
+   between consecutive sharp turns and from each end to the first / last sharp turn are ≥ `min_leg_m`; with
+   `switchbacks` off, no sharp turn is accepted. A rejected detour falls back to the existing rules (stairs / path if
+   allowed and needed for connectivity, else removed); a rejected connector or closing link is not built (its piece is
+   then removed by the connectivity guarantee, as for an unreachable piece today).
+3. **`min_block_m2`** (recommended 2,500 m²): after block closure, faces of the drivable network smaller than this are
+   opened by removing one bounding chain of local streets (junction to junction; never a main road, path or stairs),
+   the shortest removable chain first (ties: the larger neighbouring face); removals that would disconnect the drivable
+   network are undone; up to 8 rounds. Faces with no removable chain stay and are counted.
+
+**Dev site (tuning allowed, k_bend and min_leg_m only):** the KAIST / Gung-dong demo domain, seeds 1–3, final TNgL
+checkpoint, block closure. No E3 town is looked at before the parameters are frozen in this log.
+
+**Test (after freezing):** all 71 E3 towns (50 protocol + 21 flat, reported separately), seeds 1–2, the E3 base setting
+(12 %, stairs allowed, guarantee on) with the three controls at the recommended settings, closure arm; compared with the
+same jobs with the controls off (the committed E3 base results, valid only if the bit-identity check passes).
+Measures (closure arm): sharp bends per km and tiny blocks per km² as in the diagnosis (with the thresholds set to the
+control values), plus the E3 measures (junctions/km², street km/km², dead-end share, blocks/km², main-to-main link share,
+length share over 12 %) and the E3 hard controls; the same measures on the real OSM vehicular network of each town.
+
+**Readings (fixed now):**
+* bend control **works** if the median over towns of the reduction in sharp bends per km is ≥ 70 %; **partial** 30–70 %;
+  **fails** < 30 %;
+* block control **works** if in the median town ≥ 95 % of blocks are ≥ `min_block_m2`; **partial** 80–95 %; else fails;
+* **no harm** requires: every E3 hard control that passed in base (grade caps, connectivity, connect_to) still 100 % of
+  runs; median street km/km² ratio (on / off) ≥ 0.75; for each realism measure the median absolute error to the real
+  town is reported on vs off (closer / farther; no single pass rule);
+* the start-point / region bug of E3 (4 towns emptied by the guarantee pass) is reported as it is, not fixed here.
+These are **controls with defaults chosen by design** (60°, 40 m, 2,500 m²), not values learned from data; a sensitivity
+run on the dev site (45° / 60° / 90°; 1,500 / 2,500 / 4,000 m²) is reported with the result.
+
+**Dev-site change 1 (25 Dec, KAIST seed 2 saved plan, before any E3 town is looked at).** Block opening as written
+above cut tiny blocks 1,982 → 272 but removed 1,609 chains (46.7 km, 17 % of drivable km) and **raised** sharp bends
+14.4 → 19.2 per km: removing one arm of a T-junction leaves a corner. Changed: when the bend control is on, a chain is
+removable only if neither end junction becomes a corner sharper than `max_bend_deg`, and each junction loses at most
+one chain per round. Same plan after the change (hooks trimmed first: 79): tiny blocks 1,982 → 809, 36.3 km removed,
+sharp bends 14.2 → 14.8 per km, blocks ≥ 2,500 m² 15 % → 34 %, still one drivable piece. Post-processing alone cannot
+reach the block reading; the bend penalty in the local stage is the main lever and is tested next (server, KAIST
+seeds 1–3, k_bend 6 and 20).
+
+**Dev-site result 1 and change 2 (26 Dec, KAIST seeds 1–3, before any E3 town is looked at).** With the bend penalty
+applied *after* the redistribution (as designed above), max bend 60°, min block 2,500 m², closure arm, mean of 3 seeds
+(real KAIST inside the limits: 208 junctions/km², 165 blocks/km², dead-end share 0.36):
+
+| arm | sharp bends / km | tiny blocks / km² | blocks ≥ 2,500 m² | street km | junctions / km² | blocks / km² | dead-end share |
+|---|---|---|---|---|---|---|---|
+| controls off | 13.7 | 228 | 15 % | 295 | 482 | 213 | 0.05 |
+| k_bend 6 | 0.5 | 5.4 | 61 % | 81 | 41 | 14 | 0.19 |
+| k_bend 6 + blocks opened | 0.5 | 0.8 | 92 % | 79 | 34 | 11 | 0.23 |
+| k_bend 20 | 0.4 | 7.8 | 55 % | 86 | 46 | 17 | 0.17 |
+| k_bend 20 + blocks opened | 0.4 | 1.2 | 89 % | 83 | 38 | 13 | 0.21 |
+| real OSM | 1.3 | 25 | 55 % | 181 | 208 | 165 | 0.36 |
+
+Bends and tiny blocks fall as intended, but the network **collapses**: street km 27–29 % of controls off (the no-harm
+rule needs ≥ 75 %), junctions 5× below real. Cause: the local model expands a street end into several new streets in
+turn; the first one of a T-junction leaves at ~90°, so every candidate counted as a sharp bend and the penalty, placed
+after the redistribution, moved its weight to STOP; the street ended and the T and everything behind it were lost.
+**Change 2:** the bend penalty is moved *inside* the redistribution (like the slope and crowding terms): it only moves
+weight towards straighter candidates and never adds STOP mass (`SHAPE["bend_inside"] = True`; the first version stays
+available as `False`). Controls off is unaffected (the code path runs only when max bend is set). Rerun on the dev site:
+seeds 1–3, k_bend 3 and 6 (inside the redistribution a violating candidate keeps e^−k of its weight, so 20 ≈ 6).
+
+**Dev-site minimum-block sweep (26 Dec, descriptive; 500 m² added at the user's request).** Block opening applied
+offline to the saved controls-off closure plans (tag `final`, no bend limit, so no corner rule), mean of seeds 1–3,
+`scripts/m22_shape_minblock.py`; real KAIST inside the limits for reference:
+
+| minimum block | street km | sharp bends / km | junctions / km² | blocks / km² | median block | blocks < 500 m² | blocks < 2,500 m² |
+|---|---|---|---|---|---|---|---|
+| none | 295 | 13.7 | 482 | 213 | 298 m² | 62 % | 84 % |
+| 500 m² | 260 | 17.0 | 288 | 126 | 1,558 m² | 16 % | 65 % |
+| 1,500 m² | 246 | 18.3 | 230 | 90 | 2,777 m² | 22 % | 45 % |
+| 2,500 m² | 238 | 19.1 | 201 | 73 | 3,859 m² | 27 % | 31 % |
+| 4,000 m² | 229 | 19.7 | 176 | 59 | 5,137 m² | 32 % | 37 % |
+| real OSM | 181 | 1.3 | 208 | 165 | 3,300 m² | 16 % | 43 % |
+
+The minimum block size also acts as a cap on street-mesh density (1,500–2,500 m² bring junctions/km² and median block
+to the real values). Without the bend limit, opening raises sharp bends (removing a T arm leaves a corner). Opening
+misses some faces: seed 2 at 500 m², 241 of 1,471 sub-500 m² faces remain, 145 of them slivers < 5 m wide (two streets
+side by side), 22 touching a main road. Median block area by built-up density (smoothed planned-built map) rises with
+density in the real town (575 / 2,007 / 5,668 m² for < 15 % / 15–35 % / ≥ 35 %) and in the plan (227 / 286 / 556 m²),
+so a fixed "denser → smaller minimum block" rule would not match KAIST.
+
+**Dev-site result 2 (27 Dec, KAIST seeds 1–3, bend penalty inside the redistribution, before any E3 town is looked
+at).** Mean of 3 seeds; "+ min block" = block opening at 2,500 m² with the corner rule; real KAIST for reference:
+
+| arm | sharp bends / km | tiny blocks / km² | blocks ≥ 2,500 m² | street km | junctions / km² | blocks / km² | median block |
+|---|---|---|---|---|---|---|---|
+| controls off | 13.7 | 228 | 15 % | 295 | 482 | 213 | 298 m² |
+| bend limit 60°, penalty 3 | 8.3 | 151 | 22 % | 248 | 361 | 161 | – |
+| penalty 3 + min block | 8.3 | 44 | 53 % | 213 | 230 | 86 | – |
+| bend limit 60°, penalty 6 | 6.5 | 104 | 26 % | 214 | 271 | 124 | 605 m² |
+| penalty 6 + min block | 6.3 | 28 | 59 % | 185 | 176 | 66 | 3,241 m² |
+| real OSM | 1.3 | 25 | 55 % | 181 | 208 | 165 | 3,300 m² |
+
+The collapse is gone (street km 63–84 % of controls off instead of 27 %). With penalty 6 + minimum block 2,500 m²,
+street km, tiny blocks, median block and the share of large blocks are close to the real town; junctions slightly
+below. Against the readings fixed above (dev site, informative only): sharp bends −54 % (**partial**; still ~5× real);
+blocks ≥ 2,500 m² 59 % (**fails** the 95 % compliance reading: opening leaves 269 of 1,013 tiny faces per seed,
+blocked by the corner rule, main roads and slivers); street km ratio on/off 0.63 for penalty 6 + min block (**fails**
+the ≥ 0.75 no-harm rule, although the length is now within 2 % of real, because controls off overshoots real by 63 %).
+Remaining sharp bends: 97 % on the model's own streets (slope detours and connectors 1 %, closing links 1 %), 9 % on
+dead-end streets, 28 % on streets with ≥ 3 bends. Likely causes (not yet tested): every candidate the model offers is a
+sharp turn (the penalty only chooses among them), and junction arms later removed or turned into paths by the slope
+pass leave corners. Nothing is frozen; the 71-town test has not been run.
+
+**Sharp-bend audit (27 Dec, descriptive, dev site seeds 1–3; `scripts/m22_bend_angles.py`).** The PI asked whether
+the bend angle is clockwise or anticlockwise and whether the marked ~90° bends are really intersections. The turn is
+**unsigned** (left and right both count; 0° = straight on, 180° = U-turn). Bends are measured only on drivable streets
+*between* junctions, so a real junction is never a bend; only 2–4 % of marked bends have a footpath joining there or
+another street within 5 m without a shared node. By angle class:
+
+| arm | bends / km | 60–100° corners | 100–135° | > 135° hairpins / spikes | straight-legged L corners | wiggly corners |
+|---|---|---|---|---|---|---|
+| real OSM | 1.32 | 1.11 | 0.18 | 0.03 | 1.04 | 0.06 |
+| controls off | 14.1 | 11.7 | 1.52 | 0.91 | 6.29 | 5.39 |
+| bend limit 60° (penalty 6) | 6.67 | 6.07 | 0.50 | 0.10 | 3.70 | 2.37 |
+| + minimum block 2,500 m² | 6.48 | 5.94 | 0.47 | 0.07 | 3.55 | 2.39 |
+
+(per km of drivable street between junctions inside the limits). Most marked bends are ~90° corners of a single street.
+Real towns have them too, but about one per km and almost all with straight legs (clean L corners); the plans have
+6–12 per km and about 40 % of them on wiggly streets. The bend limit removes ~90 % of hairpins and ~70 % of 100–135°
+turns but only halves the corners. Sensitivity started (server, seeds 1–2, penalty 6, min block 2,500 m²): bend limit
+45°, 90° (corners allowed), 135° (only hairpins limited).
+
+## Committee review: street-shape decisions, publishability and the deadline (27 Dec 2026)
+
+Asked by the user ("use your committee of agents to think about the decisions"). Three independent reviewers (read-only):
+literature & venues (web-checked), methods & evaluation, paper strategy. Chair's summary; the reports' numbers were
+spot-checked against this log.
+
+**Deadlines (web-checked today):** GIScience 2027 full papers **29 Jan 2027 AoE** (confirmed; short papers 2 Apr);
+IEEE CoG 2027 full papers 1 Mar 2027 (official site, "subject to confirmation"); Eurographics 2027 short papers 22 Jan;
+FDG 2027 full papers 11 Jan; Pacific Graphics 2027 and SIGSPATIAL 2027 not announced.
+
+**Novelty and "better than others" (literature reviewer).** Closest work: Galin 2010/2011, Emilien 2012, Nishida 2016,
+Berwaldt 2020 (procedural, terrain); Neural Turtle Graphics 2019, Fang 2022, Gu 2024, RoadWeaver 2026 (learned). New in
+M22, narrowly: a learned terrain-conditioned vector model filling local streets between *given* main roads with a
+density input, and per-control verification of a permission API on 71 real towns. Not new: grade-capped least-cost main
+roads, main-roads-first hierarchy, switchbacks under a cap, a turning-angle limit (RoadWeaver), connector repair,
+minimum block size. **There is no evidence that M22 is better than any prior generator:** no external baseline or
+held-out test was run in M22 (M18 ran citygen / leastcostpath on 2 sites only; M20's external runs and the Galin-style
+baseline were never run), and 39 of the 50 E3 protocol towns were training towns.
+
+**Street-shape decisions (methods reviewer; adopted):**
+1. Main bend reading stays "> 60° bends per km" at the default 60° (fixed before the dev runs); the angle-class table
+   (corners / 100–135° / hairpins; straight-legged vs wiggly) is added as a descriptive secondary; 90° and 135° only
+   as sensitivity arms. An angle cap cannot fix how *often* corners occur; the paper says so.
+2. The no-harm rule (km ratio ≥ 0.75) stays as written; the "closer to real" comparison is already pre-registered
+   (readings above: absolute error to real, on vs off, for each realism measure). No amendment.
+3. Block compliance: keep the 95 % reading and report it as written; an amendment before freezing adds compliance
+   among faces with at least one removable chain, tiny blocks per km² against off and real, and the leftover faces by
+   reason (written after dev result 2, labelled as such).
+4. At most one more pre-declared, time-boxed dev round (freeze by 5 Jan), after a free check of where the remaining
+   corners come from (raw local plan vs after the pass).
+5. The E3 bug must be fixed before the shape test and before any paper claim on start / region; the pre-registered E3
+   reading stays "failure"; the fix is a labelled post-hoc rerun.
+6. One amendment before freezing must list every deviation from the design (changes 1–2, penalties 3 and 20 tried,
+   sensitivity arms), disclose that 60° / 2,500 m² were set on 25 Dec after the KAIST diagnosis, fix the measure
+   thresholds to the code (60°, 2,500 m²), the emptied-town rule, the bit-identity check and written predictions.
+
+**Papers (literature and strategy reviewers; chair's recommendation, awaits the user's decision):**
+* **GIScience, 29 Jan:** paper 1, a measurement-and-benchmark paper on hill towns. Safe core = the real-data
+  slope signature (main vs ordinary streets, density and grade by slope band, DEM check of street grades, OSM tag
+  consistency) on the frozen E2 towns; risky extension = a matched-density benchmark where generator families fail in
+  opposite directions (learned growth over-builds and climbs; grade-capped generators flatten and under-link), with
+  M22 as one arm and citygen / leastcostpath / a Galin-style arm. Results frozen 14 Jan; full draft 20 Jan; submit
+  27–28 Jan. Odds (reviewer judgment, not data): < 10 % today, about 25–35 % after the plan. Must not claim held-out
+  generalisation, a better generator, drivable / realistic / perceptual realism, or controllability as a result.
+* **Paper 2 (the controllable generator):** IEEE CoG 2027 (1 Mar) as "controllable terrain-aware towns with verified
+  permissions", not "more realistic"; needs the bug fix, the frozen shape controls and their 71-town test, an "is the
+  learning needed?" ablation (rule-based infill on the same main roads), a Galin-style baseline, unseen towns only, and
+  runtime in Godot. Stronger version (held-out hold-H2, a learned external baseline, a human study) for Pacific
+  Graphics 2027 or CGF.
+* **Flag:** the strategy reviewer's plan assumes dev-H P2 may be unsealed (per M20 D3). It stays sealed in M22 until
+  the user explicitly authorises it; hold-H stays sealed (a one-look resource).
+
+## E3 bug fix: towns emptied by the guarantee pass (design, 27 Dec 2026; written before the rerun)
+
+**Cause (read from the E3 records, base setting seed 1).** The grade-capped connectors (`connect_components`) and the
+guarantee's connectivity filter use only the main roads (classes 0–1) as "the network". In DUC_28392 and DUC_9793 the
+main-road stage routes **0 km** (one terminal: the default start is the only built-up target and there is no connect_to
+point). The local stage then produces 77 / 44 separate pieces (16.4 / 19.9 km); no connector can join them (no network
+to join: "joined 0"), and the filter deletes all of them. With the guarantee off the same pieces stay (drivable pieces
+77 / 44). A first patch (keep the piece nearest the start) kept only 0.1–0.2 km in DUC_28392 (the start's nearest street
+is 196 m away), so it does not fix the town and is replaced.
+**Fix.** When there are no main-road edges, the developer's start point seeds the network: `connect_components(...,
+seed_xy=start)` adds the start as a one-point network, and pieces join it (and then each other's growing network) by the
+same grade-capped connectors and length limits; the connectivity filter then keeps the network that contains the start
+(`network_labels`, anchor = start). Walking mode the same. **Towns with main roads are unchanged** (code path runs only
+when there is no main-road edge); checked bit-identical on UC_5077 (16 / 16 graphs) for the patch and to be repeated.
+**Separate weakness, not changed:** towns with very short main roads keep few streets too (UC_5077: mains 0.45 km, 73
+pieces, 0 joined, 0.45 km of 14.5 km kept), because the connectors' length limits (250 m, 600 m for pieces ≥ 500 m) are
+not met. This is reported, not tuned.
+**Rerun (labelled post-hoc):** all E3 jobs of the 4 towns in every setting, and every base job of the other 67 towns
+checked bit-identical; the pre-registered E3 start / region readings stay "failure" (97.6 % / 97.2 %), the rerun is
+reported beside them.
+
+## Head-to-head comparison and control independence: decisions (28 Dec 2026)
+
+The user asked for direct comparisons with other models on the same towns, whether the developer controls are
+"orthogonal", and for the chair to decide how to make the study more rigorous against the closest frontier models.
+
+**Decisions (chair).** A head-to-head protocol is drafted in `docs/M22_HEAD2HEAD_PROTOCOL.md` *before any comparison
+model is run*: two tasks (A: town from scratch; B: local streets between given real main roads), the same towns (E2
+fold 0, 30 towns unseen by TNgL training), the same inputs and limits, every arm in native mode and with the shared
+guarantee pass, matched density by interpolation, an equal tuning budget frozen before evaluation, three primary
+contrasts (realism vs procedural / L-system / tensor-field / learned baselines; learned vs rule infill on the same
+mains; ours vs NTG and Fang 2022), Holm-corrected paired bootstrap CIs. Committee sign-off requested.
+Code checked today: NTG (github nv-tlabs/NTG holds only the project page and paper, no code: the NTG arm is our reimplementation without terrain), Fang et al. 2022 (figshare 19606960,
+Final_Code.zip, no licence listed) — downloaded to the server's `external/` folder for inspection, run for evaluation
+only, not redistributed; RoadWeaver code not released (cited, not run).
+
+**Control independence from E3 (descriptive; closure arm, protocol 50 towns; median change vs base when one control
+changes).** Hard controls stay at 100 % under every other setting. Side effects on the realism measures:
+
+| control changed | junctions/km² | street km/km² | dead-end share | blocks/km² | main-to-main links | length > 12 % |
+|---|---|---|---|---|---|---|
+| density × 0.5 | −63 % | −50 % | +31 % | −75 % | −99 % | −38 % |
+| density × 2 | +122 % | +73 % | −10 % | +219 % | +88 % | +63 % |
+| density split | +10 % | +7 % | +5 % | +31 % | +28 % | +28 % |
+| max drive grade 8 % | −13 % | −18 % | +57 % | −12 % | −33 % | +118 % |
+| max drive grade 16 % | +13 % | +9 % | −36 % | +19 % | +38 % | (cap moved) |
+| stairs off | −4 % | −2 % | +6 % | −12 % | −30 % | −98 % |
+| max path grade 20 % | −1 % | 0 % | +2 % | −1 % | −11 % | −20 % |
+| start moved | +2 % | +4 % | +2 % | +13 % | +10 % | −9 % |
+| connect_to at side midpoints | 0 % | +3 % | −1 % | +9 % | +15 % | −12 % |
+| region hexagon | 0 % | +5 % | +16 % | −2 % | −46 % | +2 % |
+| guarantee off | +16 % | +18 % | +15 % | +21 % | −2 % | +25 % |
+
+(main-to-main link share has a small base median, 0.30, so its relative changes are noisy; walking mode changes the
+steep share and dead ends by design and is not shown). Reading: the placement controls (start, connect_to, region)
+and the path cap are nearly independent of density (≤ 5 % on junctions); the grade cap is **coupled** with density and
+dead ends (a stricter cap gives fewer streets and more dead ends), density is coupled with blocks and main-to-main links,
+and the dev site showed minimum block size caps mesh density. So the controls are not orthogonal; the couplings are
+mostly physical. The protocol adds 2 × 2 interaction tests for the coupled pairs.
+
+**Sign-off and venue (28 Dec 2026).** Both reviewers' blocking objections were addressed in the protocol (see its §9):
+development-set labelling with a separate sealed confirmation set (needs the user's authorisation), equal training
+effort for learned arms, unmatched towns kept, ours frozen (closure on, street-shape controls off) with closure shared
+with every arm, a composite without density and grade-share terms (median |log(gen/real)| over six structure measures),
+a named 12-contrast family with Holm on bootstrap p-values, and two added Task A arms (main roads first + rule infill;
+Emilien-style hierarchy, our implementation). Gu et al. 2024 joins Task B (code released on figshare); an independent
+NTG implementation checks ours. **Venue decision:** this is a graphics / procedural-modelling study, not machine
+learning (the learned part is an NTG-style model, E2 was negative, and the Galin / Emilien / Nishida / Beneš line is
+published in CGF, Eurographics and Pacific Graphics). The generator and its head-to-head go to **Pacific Graphics 2027**
+(CGF journal track; dates not announced; PG 2026's paper deadline was 8 Jun), fallback Eurographics 2028 (≈ Oct 2027,
+unverified) or CGF directly; not to CoG first (archival). GIScience (29 Jan) gets only the real-data measurement study
+and the metric protocol, so no contribution is claimed twice.
+
+**Bend-limit sensitivity (28 Dec, dev site seeds 1–2, penalty 6 inside the redistribution, minimum block 2,500 m²;
+descriptive; `scripts/m22_shape_town.py sens`).** Junctions counted on drivable streets only (real 104 / km² by this
+rule); bends per km of drivable street between junctions inside the limits:
+
+| arm | sharp bends / km | 60–100° | 100–135° | > 135° | junctions / km² | street km | tiny blocks / km² | blocks ≥ 2,500 m² |
+|---|---|---|---|---|---|---|---|---|
+| controls off | 14.3 | 11.9 | 1.51 | 0.92 | 470 | 293 | 227 | 16 % |
+| bend limit 45° | 7.1 | 6.4 | 0.57 | 0.12 | 182 | 185 | 38 | 51 % |
+| bend limit 60° (default) | 6.5 | 6.0 | 0.43 | 0.06 | 171 | 185 | 29 | 59 % |
+| bend limit 90° | 14.7 | 14.3 | 0.31 | 0.12 | 190 | 212 | 22 | 71 % |
+| bend limit 135° | 19.1 | 16.8 | 2.15 | 0.15 | 184 | 231 | 20 | 73 % |
+| real OSM | 1.3 | 1.1 | 0.18 | 0.03 | 104 | 181 | 24 | 57 % |
+
+The 60° default gives the fewest bends; 45° is close (slightly more bends, more tiny blocks). With 90° or 135° the
+streets become staircases of right-angle turns (corners allowed by the limit), and block opening, whose corner rule
+follows the limit, adds corners (135°: more bends than controls off). All limits remove ≥ 84 % of hairpins. The
+default 60° (set by design on 25 Dec) is kept; no value is chosen from this table.
+
+**Where the remaining corners come from (28 Dec, free check asked for by the methods reviewer; KAIST seed 2, bend
+limit 60°, penalty 6; the run with the opt-in raw-plan record reproduced the earlier seed-2 plan exactly).** Of 1,365
+sharp bends after block closure, 96 % are the model's own (the node had degree 2 already in the raw local plan), 3 % were
+junctions in the raw plan whose arm the pass removed or turned into a path, 1 % sit on nodes added by a pass (detours,
+connectors, closing links); after block opening 96 / 3 / 1 % of 1,144. By the rule written before the check (smoothing
+only if > 30 % come from removed arms), the one allowed dev round tries **resampling when every candidate is sharp**;
+stopping rule fixed now: keep it only if sharp bends per km fall by ≥ 25 %, street km stays ≥ 0.9 × the current
+value, and every hard control still passes (KAIST seeds 1–3); otherwise freeze bend limit 60°, penalty 6, minimum block
+2,500 m².
+
+**E3 bug fix: test result and rerun (28 Dec).** Server tests with the fixed code (start seeds the network when there is
+no main-road edge): UC_5077 (has main roads) base, 16 / 16 graphs bit-identical with the committed E3 result. The four
+formerly emptied towns now keep connected networks: DUC_28392 base 7.5 km (closure 9 junctions/km², real 17), DUC_9793
+base 23 junctions/km² (real 51), DUC_1449 density × 0.5 8 (real 58), DUC_2524 density × 0.5 31 (real 146), DUC_28392
+walking 34 (real 17); still sparse (the connectors' length limits). In these towns the "guarantee off" variant changes
+too (the connectors also run with the guarantee off: DUC_28392 629 → 695 edges), as expected from the fix. Post-hoc
+rerun launched (`outputs/m22/e3_fix/`, labelled post-hoc): all jobs of the 4 towns in every setting plus every base job
+of the other 67 towns as the bit-identity check (215 jobs, 5 workers).
+
+**Dev change 3 (28 Dec, the one allowed round; stopping rule above):** `SHAPE["resample"]` (default 0 = off): when
+every live candidate of a step is sharper than the bend limit, up to resample × K extra continuations are drawn from
+the model's own mixture for that step (own random stream, so runs where it never triggers are unchanged) and swapped
+in for sharp ones (K fixed, so the continue-vs-STOP balance is unchanged). Run on KAIST seeds 1–3 with resample 2
+(tag `shape60rs_k6`).
+
+## Street-shape controls: freeze and pre-test amendment (28 Dec 2026; written before any of the 71 test towns is run)
+
+**Dev round result (resample 2, KAIST seeds 1–3, mean):** with minimum block: sharp bends 6.31 → 2.52 per km (−60 %;
+rule ≥ 25 % met), hard controls pass, street km 184.8 → 166.2 = **0.899 ×** (rule ≥ 0.90 × **not met**); without
+minimum block 213.6 → 184.1 (0.86 ×). By the stopping rule written before the round, resampling is **not** part of
+the frozen configuration; it stays available as an option (default off) and is run as a secondary, exploratory arm.
+
+**Frozen (configs/m22_shape_frozen.json):** max bend 60°, penalty 6 inside the redistribution, switchbacks on with
+legs ≥ 40 m, hook trimming ≤ 30 m, minimum block 2,500 m², resample off.
+
+**Amendment (methods reviewer's six items, all before the test):**
+1. *Deviations from the 25 Dec design:* dev change 1 (corner rule in block opening), dev change 2 (bend penalty inside
+   the redistribution), penalties 3 and 20 tried, dev change 3 (resampling) tried and not kept; sensitivity arms 45°,
+   90°, 135°; offline minimum-block sweep 500–4,000 m². The design allowed only k_bend and min_leg tuning; changes 1–3
+   altered the algorithm and are disclosed as such.
+2. *Disclosure:* 60° and 2,500 m² were set on 25 Dec after the KAIST diagnosis, on the same plans; "by design" means
+   not tuned on test towns. Of the four limits tried, 60° gave the fewest sharp bends on the dev site.
+3. *Measure thresholds* fixed at 60° and 2,500 m² (as in the code; the design's "set to the control values" is
+   identical at the frozen values).
+4. *Bend reading* unchanged (> 60° bends per km; works ≥ 70 % median reduction, partial 30–70 %); added descriptive
+   secondary: the angle-class table (60–100°, 100–135°, > 135°; straight-legged vs wiggly corners) and, for robustness,
+   the bend rate with 20 m arms (OSM corners are rounded with extra points, generated ones are sharp vertices).
+5. *Block reading* kept and reported as written (≥ 95 % of blocks ≥ 2,500 m²); added (written after dev result 2, which
+   read 59 %): compliance among faces with at least one removable chain (local streets only, not a bridge); tiny blocks
+   per km² against controls off and real; leftover tiny faces by reason (bounded by main roads only, sliver < 5 m mean
+   width, protected by the corner rule, removal undone for connectivity).
+6. *No harm* unchanged (every hard control 100 %; median street km/km² ratio on / off ≥ 0.75; absolute error to real,
+   on vs off, per realism measure).
+7. *Base reference:* the post-hoc fixed E3 base (`outputs/m22/e3_fix`, no-main-roads fix); for the 67 unaffected towns
+   it is valid only if bit-identical with the committed E3 base (check running); the 4 formerly emptied towns use the
+   fixed base. *Emptied-town rule:* a town with 0 km of drivable street in either arm is excluded from the ratio readings
+   and counted in the report.
+8. *Predictions written now:* bend reduction **partial** (30–70 %); block compliance **below 95 %** (fails as written);
+   the street-km ratio may fall below 0.75 in towns where controls off already under-builds; blocks/km² may move
+   further from real on the test towns (controls off is already below real there: 12 vs 21 per km²).
+9. *Secondary arm:* resample 2, labelled exploratory (it failed the dev stopping rule on street km by 0.001).
+
+## Street-shape controls: 71-town test result (28 Dec 2026)
+
+**Runs.** 142 / 142 (71 towns × seeds 1–2), frozen controls (max bend 60°, penalty 6, switchbacks ≥ 40 m legs, minimum
+block 2,500 m²). One job (UC_4340 s1) crashed in dead-end closing on a one-point route (two nodes at the same spot);
+guarded (`len(poly) < 2` → skip; only the crash case changes) and rerun.
+**Base reference check (amendment item 7): passed.** The post-hoc fixed E3 base equals the committed E3 on every shared
+field for all 185 result files of the 67 unaffected towns (only newly added measures differ); all 30 differing files
+are in the 4 fixed towns. No town has 0 km in either arm, so the emptied-town rule excludes none.
+
+**Pre-registered readings (median over towns; per town = mean of 2 seeds):**
+
+| Rule | Value | Reading | Predicted |
+|---|---|---|---|
+| Sharp bends, reduction vs controls off (works ≥ 70 %, partial 30–70 %) | 68 % | **partial** | partial ✓ |
+| Blocks ≥ 2,500 m² (works ≥ 95 %, partial 80–95 %) | 78.6 % | **fails** | below 95 % ✓ |
+| No harm: street km/km² on / off ≥ 0.75 | 0.73 (quartiles 0.60 / 0.73 / 0.83; 40 of 71 towns < 0.75, 9 < 0.5) | **fails** | only in under-building towns ✗ |
+| No harm: every hard control 100 % | grade caps, path caps, connect_to 100 %; connected to the mains 97.2 % | **fails as written** | — |
+
+The connectivity misses are the 4 runs of the two towns with no main roads (DUC_28392, DUC_9793): one drivable piece
+containing the start, but the rule asks for a connection to main roads, which do not exist there.
+
+**Realism, absolute error to real (on vs off; median over towns):** closer with controls: sharp bends/km (1.05 vs 4.58;
+on 1.54, off 5.14, real 0.44), tiny blocks/km² (5.2 vs 8.4; on 1.1, off 11.7, real 6.8: now too few), blocks/km² and
+grade share (equal). Further: junctions/km² (36 vs 30; on 30, off 55, real 69), street km/km² (4.3 vs 4.1), dead-end
+share (0.15 vs 0.05; on 0.31, off 0.14, real 0.12), main-link share (0.39 vs 0.36).
+By set: bend reduction E1 65 %, flat 93 %, hill 48 %; blocks ≥ 2,500 m² E1 66 %, flat 94 %, hill 72 %.
+
+**Added analyses (amendment items 4–5; descriptive):**
+* *Angle classes (pooled per km; 10 m arms):* real 0.45 / 0.02 / 0.003 (60–100° / 100–135° / > 135°); off 5.26 / 0.97 /
+  1.19; on 0.75 / 0.58 / 0.66. The controls remove most corner-like bends; hairpins fall only 45 % (allowed switchbacks
+  are counted), still 200× real.
+* *20 m arms (robustness):* median town per km real 0.69, off 3.85, on 1.28 (reduction 67 %, same as with 10 m arms).
+* *Blocks among faces with a removable chain:* 94.2 % ≥ 2,500 m² (off 39.6 %, real 81.4 %).
+* *Leftover tiny faces (714 in 142 runs):* bounded by main roads only 432 (97 % slivers < 5 m mean width), protected by
+  the corner rule 192, removal undone for connectivity 70, other (still removable) 20.
+
+**Where the street loss comes from (post hoc, descriptive).** Before closure / block opening the controls already give
+0.75 × the street km of controls off; block opening removes only 0.15 km/km² (about 2 %). Dead-end closing joins 16
+dead ends per run with controls vs 44 without (closing links with sharp turns are refused), so the dead-end share
+doubles. Flat towns lose most (0.56 ×; E1 0.79 ×, hill 0.70 ×). On the KAIST dev site the ratio was about 1.0: the dev
+site (dense city) did not show the loss that the sparser test towns show.
+
+**Conclusion.** The street-shape controls do what they target (most sharp bends and tiny blocks gone; 94 % compliance
+where a block can be opened), but by the rules written before the test they **fail "no harm"**: about a quarter of the
+streets are lost and towns get more dead ends and fewer junctions. They stay an opt-in developer setting (default off,
+as now), reported with this cost. No retuning on these 71 towns (now used); any revised version is exploratory until
+tested on fresh towns. The head-to-head keeps them off (protocol §4). The exploratory resampling arm is running.
+
+**E3 post-hoc reading after the no-main-roads fix (labelled post hoc; the pre-registered readings stay "failure").**
+Start point on the network: 100 % in every setting (was 97.6 % in the worst setting), after also rerunning DUC_3796 at
+density × 0.5 (2 jobs with the same emptying, missed by the first rerun list, found by scanning every job for 0 km of
+main road); nothing outside the region: 100 % (was 97.2 %). Side effect: "every drivable edge connected to the mains"
+100 → 97.7 % and walking "reachable from the mains" 100 → 97.2 %, because the towns that used to be empty (a vacuous
+pass) now have streets joined to the start point but no main roads. Both readings are reported. Post-hoc summary:
+`outputs/m22/e3_posthoc` (committed E3 results with the 32 rerun files of the 5 towns swapped in).
+
+## All-pairs controls study: implementation (28 Dec 2026; written before any run)
+
+Protocol: docs/M22_HEAD2HEAD_PROTOCOL.md §7. Script: `scripts/m22_factorial.py` (E3 generation per job; two hooks added
+to `scripts/m22_e3.py`, `shape_cfg` and `variants`, inactive for every existing E3 setting).
+* **Design.** 2^(10−3), 128 combinations: A max drive grade 8 / 16 %, B density × 0.5 / × 2, C start default / moved,
+  D region whole / hexagon, E connect_to real border roads / side midpoints, F max bend off / 60° (frozen street-shape
+  values), G max path grade 20 / 35 %, H stairs off / on, J guarantee off / on, K minimum block off / 2,500 m².
+  A–G full 2^7; H = ABCG, J = BCDE, K = ACDF. Checked in code: all 10 main effects and 45 two-control interactions are
+  mutually orthogonal (resolution V); every pair of controls fully crossed (32 runs per cell).
+* **Runs.** A–F change the generation: 64 generations per town; J, K are fixed per generation, G and H take two values
+  (two pass variants per generation). E2 fold 0 (30 development towns), seed 1: 1,920 jobs, 3,840 runs. Server, nice 19,
+  ≤ 8 one-thread workers. Responses read on the closure arm (the final generator output; the minimum-block pass acts there).
+* **Responses (fixed now).** Hard controls (share of runs satisfied): drivable grade ≤ cap, paths ≤ path cap, no stairs /
+  paths when stairs are off, one drivable piece connected to the network (guarantee on), start on the network,
+  connect_to reached on the network, nothing outside the region. Targets: junctions/km², sharp bends per km,
+  share of blocks ≥ 2,500 m². Realism (§5, with its floors, log scale): dead-end link share, main-to-main link share,
+  median link length, blocks per junction, street km/km², blocks/km², grade share over 12 %, |log(gen/real)| composite.
+* **Analysis (as §7).** Per response: linear model with the 10 main effects, 45 two-control interactions and town
+  fixed effects; 95 % CIs from a town-clustered bootstrap (2,000 resamples); Holm over the 45 pairs per response.
+  Cross-talk threshold: twice the median seed-to-seed |log(seed 1 / seed 2)| of the measure in the E3 base setting
+  (71 towns, closure arm; the factorial itself has one seed). A pair is **coupled** for a response if its interaction is
+  Holm-significant and its size (half the difference of the effect of one control between the two levels of the other,
+  log scale) exceeds that threshold; else **independent**. Hard controls: share satisfied per cell of every pair
+  (4 cells); a pair is coupled if any cell is below 100 %.
+* **Couplings expected by construction (stated now, so they are not read as findings):** G × H (with stairs off there
+  are no paths, so the path cap does nothing); F × K (the corner rule of block opening is active only with a bend limit);
+  D × E (in the hexagon both connect_to choices are projected onto its border); J × every connectivity response
+  (guarantee off means connectivity is not enforced, which is what it does); B with every density-scaled measure.
+* **Order.** Town by town (all 64 generations of a town before the next), so a partial run gives complete towns.
+  Walking mode × each compatible control (2 × 2 from base) is a separate, later run.
+* *Launch notes (28 Dec).* Pre-run sha256 of the log, protocol, `m22_factorial.py` and `m22_e3.py` stored in
+  `outputs/m22/factorial/prereg_sha256.txt` (server; the files are not yet committed). Protocol §3 check run before any
+  comparison: no fold-0 town lies within 50 km of a city used in M1–M19 (TNg_s0's training cities included: Spain, USA,
+  Korea, Japan, Peru boundaries; M17 / M15 held-out metros; sites); the nearest is 326 km (DUC_2697 – Piura);
+  `outputs/m22/factorial/fold0_overlap_check.csv`. The end-of-job print of `m22_e3.py` assumed a variant named
+  "default"; factorial jobs failed at that print after writing their result (results valid); print fixed. The hooks
+  changed `m22_e3.py`'s md5 while the exploratory resampling arm was running (records show two md5s; the hooks are
+  inactive for its setting).
+
+## All-pairs controls study: analysis details (28 Dec 2026; written before any result is read)
+
+`scripts/m22_factorial_summary.py` (checked on synthetic data with known effects: recovered exactly, only the planted
+pair Holm-significant). Log floors (both sides) for measures outside §5's composite: junctions/km² +1, street km/km²
++0.1, blocks/km² +1, grade share over 12 % +0.01; §5 floors otherwise; composite is analysed as is. Within-town
+least squares (= the design contrasts for a complete town); only towns with all 128 runs enter. p-value: centred
+bootstrap over towns (share of |β* − β| ≥ |β|, +1 smoothing), 2,000 resamples, seed 20261228. Main-effect size = 2β
+(high vs low). Hard controls as written in E3 (connected = to the main roads); "one drivable piece" reported beside it
+(towns without main roads). Runs with an undefined measure (e.g. no blocks) are dropped for that response only.
+
+## Head-to-head: Fang 2022 code review (28 Dec 2026; read-only, nothing of theirs run)
+
+Release: figshare Final_Code.zip (no licence), code and docs extracted alone to a fresh folder on the server; weights
+read only with `torch.load(weights_only=True)`. Findings (file:line in the review notes):
+* Method: image-inpainting GAN (gated convolutions, DeepFill-v2-like generator, spectral-norm patch discriminator,
+  hinge loss), 256 × 256 px crops; output a street raster, not a graph. Inputs: road raster with a random rectangular
+  hole (64–96 px), the mask, a "guidance" channel of Gaussian blobs at every junction **including inside the hole**
+  (the real junction layout leaks into the area to fill), an undefined "ND" channel and 7 terrain channels. T1 / T2 are
+  baselines (coarse; coarse + refine); T3 (the proposed model) adds an HRNet terrain-attention branch.
+* **T3 cannot be built or trained from the release:** its model class (`InpaintSANet_ZF`) is not defined anywhere; its
+  training module imports a missing `.evaluation` module and has no `train()`; T3 evaluation crashes (`log_dir=None`).
+  The T3 checkpoint loads safely (1,805 tensors: encoder-decoder 682, HRNet branch 1,120, attention 3).
+* No train / test split (every sample "train"; the test lists are not in the zip), only 40 sample crops shipped, no
+  quality metrics (validation logs losses only), no vectorisation (raster → graph) code, the rasterisation and
+  terrain-derivative steps are not included (resolution unstated), CUDA required, Python ≤ 3.11.
+* Consequence for the protocol (§2, "reproduce one Fang result before retraining"): only the released T1 / T2 can be
+  run, on the 40 shipped crops, and they give loss values, not a paper result. A decision on the Fang arm is needed
+  before any comparison run (below, after the Gu 2024 check).
+
+## Head-to-head: Gu 2024 code review and proposed amendment B (28 Dec 2026; proposed, not yet binding)
+
+**Gu 2024 release** (figshare 10.6084/m9.figshare.24618942, "diffusion-road-dev", 367 MB, no licence set; code read in
+full, nothing run): a conditional DDPM (U-Net with self-conditioning, 1,000 linear-schedule steps, Huber noise loss,
+Adam 1e-3, batch 32, 50 epochs per city) that draws a 128 × 128 road raster from context rasters. Released config
+"model 5" uses 9 land-use layers + DEM + slope + **"intersects"** (an image of the real intersections: the junction
+layout of the target leaks into the input, as in Fang's guidance channel); its ablation "model 4" (land use + DEM +
+slope) has no leak. Data: 10,000 tiles per layer for each of 5 US cities + road shapefiles; **no trained weights**
+(the config names a Chicago weight file that is not in the archive). Evaluation: pixel F1, IoU and FID (FID downloads
+Inception through torch.hub). No raster → graph step. It takes no roads as input, so it is a Task A (town from
+context) method, not Task B as listed in the protocol.
+
+**Proposed amendment B (both learned external arms are raster methods with a junction leak and no vectoriser):**
+1. *One shared vectoriser* for every raster arm (threshold → skeleton → graph → spur pruning < 15 m → Douglas–Peucker
+   2 m → main roads snapped where given), validated by a round trip on the real networks of the tuning towns
+   (rasterise real OSM at the arm's resolution → vectorise → all §5 measures vs the real graph); the round-trip error
+   is reported beside every raster arm, so the vectoriser's own effect is visible.
+2. *No leak:* Gu runs with model-4 inputs (no intersections); Fang's guidance channel is blanked inside the area to
+   fill. The leaking configurations may be reported as labelled oracle upper bounds, never as the comparison.
+3. *Gu 2024* in Task A (native) with our inputs mapped: land use → built-up density (we have no 9-class land use;
+   disclosed), DEM, slope; 8 m grid. In Task B only as a labelled adaptation (main-road raster as an extra context
+   channel). *Reproduction first:* retrain model 4 on their Chicago data with their recipe and compare pixel F1 / IoU
+   with the paper's model-4 numbers (to be read from the paper); a gap > 20 % relative is reported and the arm is
+   still run, labelled.
+4. *Fang 2022* in Task B: the released T2 architecture (coarse + refine; buildable); T3 only if its checkpoint loads
+   strictly into the closest released class (else declared not reproducible from the release, stated in the paper).
+   Our area mask with the main roads visible inside it; terrain channels recomputed on our DEM. *Reproduction first:*
+   released T1 / T2 weights on the 40 shipped crops (masked L1; a sanity run, not a paper result).
+5. *Training effort* (protocol §4): same folds 1–4, same epochs-or-GPU-hours budget for every learned arm, best fold-0
+   validation score of each arm's own objective. GPU use: one V100 at a time, needs the user's approval.
+Open until a methods review and the user's approval of GPU use; no comparison run before.
+
+## Head-to-head: methods review of amendment B and revised amendment B2 (28 Dec 2026; before any comparison run)
+
+**Review:** 8 blocking objections (arm names; contrast family; unequal training data, since TNg_s0 was pretrained on
+the M12 cities and the baselines would see folds 1–4 only; item 5 weakened the signed §4.6 budget; Gu's 128 px covers
+1,024 m at 8 m; no density knob in the raster arms; no road classes in Gu's output; Fang's training holes do not match
+Task B). All accepted (two facts checked against the protocol text). **B2 replaces B:**
+1. *Arms.* **"Gu 2024 architecture, model-4 inputs, retrained"**: full Task A arm. **"Fang 2022 T2 baseline,
+   retrained for Task B"**: exploratory, outside the Holm family (its Task B adaptation is mostly our design). Fang's
+   proposed model T3 is declared **not reproducible from the release** (no rebuilding from weight names).
+2. *Family (re-declared, 11 contrasts, Holm over 11):* C1 ours vs each of 9 Task A baselines (the 8 of §6 + Gu);
+   C2 Task B ours vs rule infill; C3 Task B ours vs NTG-style.
+3. *Same training data for learned arms:* the raster arms are pretrained on the same corpus as TNg_s0 (the M12
+   training tiles, rasterised at 8 m, same 8 symmetries) and fine-tuned on folds 1–4, mirroring TNg_s0 → TNgL; the
+   built-up channel is zero in pretraining and switched on in fine-tuning, as for TNgL. Tiles without a DEM (212
+   Japanese tiles) are left out of the raster arms' pretraining (disclosed).
+4. *Training effort (signed §4.6 restored):* each learned arm gets at least the GPU-hours of TNg pretraining + TNgL
+   fine-tuning, or more if its published recipe needs more, and the plateau is shown. Checkpoint choice: the arm's own
+   paper measure on fold 0 (Gu: pixel F1 on fold-0 tiles; Fang: masked L1 on fold-0 Task B areas), never the §5
+   composite. Training and sampling cost reported separately.
+5. *Scale:* Gu's U-Net is fully convolutional; it is trained and sampled at 256 px = 2,048 m at 8 m (channel width
+   unchanged at 128), no tiling.
+6. *Density knob:* Gu: the built-up input channel scaled × 0.5 / 0.75 / 1 / 1.5 / 2 (the same five as ours); Fang: the
+   output threshold before vectorising at five values. Both shown on the tuning towns to bracket the real junction
+   densities before any evaluation town; if not, the gap is reported and §4.4's nearest-density rule applies.
+7. *Classes for class-less output* (Gu; any arm without main roads): after vectorising, the drivable edges with the
+   highest length-weighted betweenness are labelled main roads until their length share equals the median real main
+   share of the tuning towns; the same rule for every class-less arm, fixed now.
+8. *Fang for Task B:* trained on Task B masks (the area to fill = the crop minus the given main roads), guidance blobs
+   built only from junctions of the given mains (training and testing), the undefined ND channel set to 0, the 7
+   terrain channels defined on our DEM (elevation normalised per crop, slope, aspect, 4 hillshades) and disclosed.
+**Adopted non-blocking items:** vectoriser settings (threshold, spur length, gap closing, simplification) chosen on a
+small grid by round-trip error on the tuning towns' real networks, clean **and** degraded (breaks, blur, speckle);
+ours also rasterised and vectorised the same way as a secondary; raster-space secondary measures (road-pixel share,
+non-road components as blocks, orientation entropy, KID; tolerant pixel F1 in Task B only); Gu gets the water channel;
+Gu's paper numbers (models 4 and 5) and its split committed before training; reproduction on Chicago of model 5 and
+model 4 with the published recipe, and of model 4 with the 9 land-use classes collapsed to one channel (cost of our
+input reduction); a reproduction more than 20 % relative below the paper's F1 keeps the arm in, labelled "below
+published performance" in every table; the retrained Fang T2 must beat a trivial fill on fold-0 areas or it is
+reported as failed; one labelled leak "oracle" run per raster arm, outside the family. GPU: needs the user's approval
+(proposed: up to the 4 idle V100s). Binding once committed with the user's approval.
+* *Tuning set drawn (28 Dec, before any tuning):* `configs/m22_h2h_tuning_towns.txt` = KAIST / Gung-dong + the 5
+  folds 1–4 towns with the smallest sha256(id). Shared vectoriser written (`src/urbanmorph/graphs/vectorise.py`);
+  synthetic check: a clean round trip of a 6 × 6 grid with a curved street gives 35 / 35 junctions, 1 / 1 dead end,
+  20.09 / 20.07 km; 3-pixel breaks add dead ends that closing ≤ 2 px does not heal (the degraded round trip measures this).
+* *Vectoriser round trip (launched 28 Dec, rule fixed in `scripts/m22_vectorise_check.py` before any output):* the 5
+  folds 1–4 tuning towns, real vehicular OSM → 8 m raster → clean / breaks (one 3 × 3 px hole per 300 m) / blur
+  (Gaussian 1 px) / speckle (0.2 %) → grid closing 0–2 px × spur 0 / 15 / 30 m × Douglas–Peucker 2 / 4 / 8 m → class rule
+  → §5 composite error vs real; the setting with the lowest mean composite error over all degradations is chosen
+  (ties: simpler). One factorial worker yielded its slot for this one-thread job.
+  **Result (5 / 5 towns, 27 settings × 4 degradations; `outputs/m22/h2h/vectorise_check/`):** chosen by the rule
+  **closing 2 px, no spur pruning, Douglas–Peucker 4 m** (exact tie with spur 15 m; the simpler one kept). Mean composite
+  error 0.208 (clean 0.143, speckle 0.140, blur 0.204, breaks 0.346). Class-rule main share = 0.198 (median real share
+  of the tuning towns). The clean round trip is **not neutral** — median signed log ratio, vectorised / real, clean
+  (breaks): junctions −0.26 (−0.47), dead-end share **+0.49** (+1.17), street km −0.14 (−0.26), sharp bends −0.34
+  (+0.51), median link +0.13, blocks per junction +0.12, main-link share 0.00 (−1.31), blocks per km² 0.00 (−0.97).
+  At 8 m pixels, junctions closer than about two pixels merge and dual carriageways become one line, so even a perfect
+  raster method would score about 0.14 on the composite. As fixed in B2, this floor is printed beside every raster arm,
+  and our generator is also run through the same raster → vector round trip as a secondary, so the comparison can be
+  read with the vectoriser's effect on both sides. Breaks are the worst case (each 3 × 3 hole adds two dead ends and
+  can cut main roads, which is why main-link share collapses); a raster arm with broken lines will be judged with that
+  handicap, and the degraded numbers show its size.
+* *Exploratory resample arm (resample 2, same 71 towns × seeds 1–2, 142 / 142 jobs; `outputs/m22/shape/test_resample/`;
+  outside the pre-registered readings):* essentially the same as the frozen arm — bend reduction 66.4 % (frozen 67.9 %),
+  blocks ≥ 2,500 m² 80.3 % (78.6 %), street km on / off **0.734** (0.727; still fails the no-harm rule), hard controls
+  identical (the same 4 no-main-road runs miss "connected to mains"), sharp bends 1.58 / km (1.54; real 0.44), junctions
+  32 / km² (30; real 69). Added analyses: 20 m-arm bends 1.28 / km (1.28), tiny faces 720 (714), of which 462 bounded by
+  main roads only. **Reading:** drawing extra candidates at sharp steps does not recover the lost streets or the
+  junctions, so running out of non-sharp candidates is not the main cause; the earlier breakdown (retrained-stage km
+  ratio 0.746, closures 16 vs 43.5 per run) points to the bend penalty shifting the learned model toward stopping and
+  to fewer dead ends being closable under the bend limit (an inference, not tested separately). The frozen settings stay; the street-shape controls stay opt-in, default off.
+
+### Head-to-head: Task A harness (28 Dec 2026; code only, no tuning or evaluation run)
+
+`scripts/m22_h2h.py` puts every Task A arm on the same 2,048 m crop and inputs and scores it with E3's own code
+(`m22_e3.arm_record`) plus the §5 composite (`m22_factorial_summary.composite`, one definition). Fixed here, before any
+tuning:
+* *Inputs:* 8 m terrain and water grids, GHSL built-up share, default start = the densest built cell (the main-road
+  stage's own default, snapped to a routable cell), region = the crop, max drive grade 12 %. **No real streets** — our
+  arm runs with connect_to = none (the E3 border crossings are switched off inside this process; `m22_e3.py` unchanged,
+  so the running all-pairs study is untouched); our density knob multiplies the density paint (clipped to 1).
+* *Shared pass:* given mains = the arm's class 0–1 edges under the cap (never changed, as for ours); steep class 0–1
+  edges enter the pass as local streets; anchor = the start point (used only when an arm has no mains); then block
+  closure. Our arm's "native" = after the guarantee pass, before block closure (our generator has no output without
+  the pass); disclosed.
+* *Classes:* arms with main-road classes keep them (ours, the learned A0 sampler, citygen); class-less arms (Galin-style
+  P, tracer, least-cost paths, raster arms) get the B2 betweenness rule on the graph being measured. A procedural arm
+  that does not model footpaths has its streets set to class 2 (in m22, class 3 = not drivable).
+* *Arms implemented:* ours (E3 path), Galin-style P (M12 baseline, per 512 m window, knob = reference junction density
+  multiplier), tensor-field tracer (M15, knob = 1 / street spacing; style chosen in tuning), unconstrained learned A0
+  (the frozen M18/M19 sampler; **no density knob**, so it runs at one setting and is flagged wherever its density misses
+  the real town, as §4.4 allows).
+* *Harness smoke test (not tuning; outputs kept apart in `outputs/m22/h2h/smoke/` and never used for selection; one
+  town, one seed, so no comparison is read from it):* DUC_1539, seed 1, default knobs. It found two harness faults,
+  fixed before any tuning: (a) the composite was computed without blocks per junction (5 of 6 measures); it now uses
+  the all-pairs study's derived measures (`m22_factorial_summary.measures`). (b) An arm with fragmented native mains
+  (the A0 sampler) kept 49 separate pieces after the pass, because every piece touching a main counts as the network and
+  main pieces are never joined to each other (ours has one routed main network by construction). Rule added: only the
+  largest connected main network (under the cap) is fixed; detached or steep main pieces enter the pass as local
+  streets, and after the pass every surviving edge that was a native main gets its class back (node ids are kept by
+  the pass; rerouted pieces stay class 2). After the fixes: ours 179 s, composite native 0.558 / shared 0.268,
+  junctions 32 / km² (real 50), mains 1.9 km (3 terminals; no connect_to in Task A). Galin-style P 23 s: 0.488 / 0.335,
+  over cap 817 → 0, pieces 17 → 1, junctions 62. Tracer 47 s: over cap 2,596 → 0, pieces 16 → 1, junctions 122 (twice
+  the real; density knob tuned later). A0 794 s: 0.425 / 0.664, pieces 132 → 1; about 80 % of its native km is the
+  pedestrian class (E0's class collapse), which the pass treats as paths and removes where no drivable street touches
+  them, leaving 3.4 km / km² (real 8.6); E0's "pedestrian class masked" variant can be one of its 12 tuning configs.
+* *Pre-pass edge granularity (added during the smoke runs, before any tuning; history kept):* the pass judges grade
+  and removal **per edge**, so its outcome depends on how finely an arm cuts its streets. The least-cost-path arm draws
+  ~6 m pieces along 4 m raster cells: one steep hillside road became 1,144 stair pieces and the drivable remainder fell
+  apart (composite native 0.406 → shared 0.906). *First rule tried and rejected:* Douglas–Peucker 4 m on every arm's
+  non-given chains, ours included. It helped least-cost paths (0.477) but doubled our edge length (859 → 429 local
+  edges, same 21.8 km) and, since each steep edge or steep dead-end tip the pass removes is then twice as long, cut our
+  streets by 30 % (composite 0.268 → 0.950, junctions 32 → 18). That changes our frozen pipeline (§4.3), so it was
+  dropped. *Rule adopted:* our arm enters the pass exactly as in E3 (frozen); every other arm's non-given street chains
+  are re-cut into pieces of about **25 m** (the mean length of our local-stage edges entering the pass, 25.5 m; median
+  after the pass 26.5 m) using only original vertices — runs of short pieces are merged, pieces longer than 25 m are left
+  as drawn; junctions, ends, nodes touching a given main and class changes are kept. Native scores stay on the raw
+  output. **Secondary analysis (`H2H_RAW=1`):** every arm enters the pass as drawn; reported beside the primary.
+  Smoke effect on DUC_1539 (seed 1, default knobs; no comparison read): Galin-style P shared 0.295, tracer 0.325,
+  citygen 0.573, least-cost paths 0.383 (ours 0.268, unchanged) — every baseline at least as good as under either
+  earlier rule.
+* *External arms adapted to the crop* (`CropSite`: the interface of `scripts/m18_external.py`; city limits = the crop):
+  least-cost paths (knob = number of anchors, 12 × knob) 95 s, native 0.406 / shared 0.383, junctions 43; citygen P&M
+  (knob = target km / km² = knob × the tuning towns' median real density, 9.77 km / km²) 10 s, native 0.528 / shared
+  0.573, junctions 122 (real 50).
+* *Open, needs a decision before the arms can run:* (1) least-cost paths (R) and citygen (Node) run only where R and
+  Node exist — the Mac, not the lab server; either a user-space install on the server or a slow low-priority local run.
+  (2) The protocol names the M21 structure generator (branch m21-structure) for the Emilien-style arm and M21 X3 for
+  the rule-infill arm, but that code is KAIST-only (KAIST-fitted density gate, M20 whole-town sampler); it must be
+  ported to any crop, or both arms re-implemented directly on the crop (rule infill = our routed mains + right-angle
+  grid or random-walk local streets with parameters fitted on the tuning towns only). Either choice is logged as an
+  amendment before any tuning run. (3) Tuning waits for the sealed confirmation list (§3: drawn before any comparison
+  run).
+
+## User approvals (28 Dec 2026)
+
+The user answered "yes" to the four pending questions:
+1. **Commit and push** the head-to-head protocol, amendment B2, the E3 bug fix, the street-shape controls code, the
+   all-pairs study code, the Task A runner, the log entries and the README.
+2. **Draw the sealed confirmation list** (about 30 towns; the list only, no town data opened until the final run). The
+   exact draw rule is written into protocol §3 and committed **before** the draw is run; the list and its sha256 are
+   committed after.
+3. **GPU use approved** (up to the 4 idle V100s of the lab server) for the Gu 2024 and Fang 2022 retraining under
+   amendment B2. **B2 is binding from the commit that carries this entry.**
+4. **R and Node** for the least-cost-path and citygen arms: the question offered a user-space install on the lab server
+   or a slow low-priority run on the Mac; "yes" was read as the first option (user-space install on the server,
+   nothing system-wide, nice 19), consistent with "heavy compute on the server".

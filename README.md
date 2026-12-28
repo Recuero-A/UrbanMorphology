@@ -96,11 +96,22 @@ Plan: [`docs/M22_PLAN.md`](docs/M22_PLAN.md). Every decision, with its date and 
 Runs use [`scripts/m22_runner.py`](scripts/m22_runner.py) (checkpointed jobs, chained stages, core count changeable
 while running; stages in [`configs/m22_pipeline.json`](configs/m22_pipeline.json)).
 
-**Current work (19 Dec 2026):** local-street retraining on fixed main roads is running on the lab server. Demo
-(not evaluation): Machu Picchu with the hierarchical generator on new **ridge limits** (citadel saddle and ridge,
-0.21 km²) and on the old ellipse limits, with the preliminary checkpoint (epoch 1). The result is main roads with almost no
-local streets (16–24 junctions/km², no blocks), far sparser than the earlier M21 plan. Figures:
-`outputs/m22/hier/machu/`; see the [log](docs/M22_LOG.md).
+**Current work (28 Dec 2026):** (1) the **street-shape controls** (max bend angle, switchbacks, minimum block size) were
+tested on the 71 E3 towns and fail their "no harm" rule (about a quarter of the streets lost); they stay an opt-in
+setting, off by default; an exploratory variant that draws extra candidates at sharp steps changes nothing (street km
+ratio 0.73 either way). (2) The **all-pairs controls study** (10 car-mode controls, 2^(10−3) resolution-V design,
+30 development towns, 1,920 jobs) is running on the lab server. (3) The **head-to-head comparison** with other generators
+has a signed protocol ([`docs/M22_HEAD2HEAD_PROTOCOL.md`](docs/M22_HEAD2HEAD_PROTOCOL.md)); the two learned external
+baselines (Fang 2022, Gu 2024) were code-reviewed: neither paper's main model is reproducible from its release, both
+feed real junction positions to the model; amendment B2 (shared image-to-graph vectoriser, leak-free inputs, same
+training data and GPU budget as ours) is **binding** since the user approved GPU use (28 Dec). The vectoriser was tuned
+on 5 tuning towns: even a clean round trip of a real network shifts the measures (junctions −23 %, dead-end share +63 %
+at 8 m pixels), so that floor is printed beside every raster baseline and our generator is also scored after the same
+round trip. The **Task A runner** (`scripts/m22_h2h.py`) runs every procedural and least-cost baseline on the same
+2 km crop, inputs and shared repair pass; a one-town smoke test found and fixed three runner faults (log). The user
+authorised drawing the **sealed confirmation list** (rule committed before the draw) and a user-space R / Node install
+on the lab server.
+Figures: `outputs/m22/shape/test/`; see the [log](docs/M22_LOG.md).
 
 **Target generator:** main roads first (learned routing cost, exact router under the maximum drivable grade) →
 ordinary streets grown from them (base neural generator, class mix repaired) with a paintable density map →
@@ -119,6 +130,10 @@ stairs_allowed, guarantee_drivable, seed)`.
 | E3 prep: local-street retraining | Retrain the local-street model to fill in streets between FIXED main roads (`scripts/m22_local_train.py`, TNgL_s0 = TNg_s0 fine-tuned; real mains drawn first, never targets; added built-up input channel; 141 E2 towns split by town: 111 train / 30 validation). Arms on the 30 validation towns: v6, retrained, retrained + block closure (dead ends joined by grade-capped connectors when that closes a block); new measures main-to-main link share and blocks/km² (`scripts/m22_v7_compare.py`) | Protocol and readings committed before code (19 Dec). Training running on the lab server (GPU 0, ~16 min/epoch, ≤ 30 epochs); evaluation (smoke v7) runs when it ends |
 | Walking-town setting (demo control) | `mode="walking"`: cars guaranteed only on the main roads; local streets kept as paths ≤ 35 % (stairs above 20 %), deleted only above the path cap; every piece reachable on foot (walking-capped connectors); pedestrian measures (path km/km², stairs share, path grade compliance) | Done 23 Dec (Machu Picchu, final checkpoint, seeds 1–3). Car mode bit-identical. Ellipse: paths 0.2 → 8.4 km/km² (real 5.1) but along contours, few blocks; ridge still nearly empty (local stage grows little inside 0.21 km²). E3 tests it like other controls |
 | E3 | Test of all developer controls (amendment A: v2 mains + TNgL + block closure, 50 + 21 towns, seeds 1–2, 1,430 jobs) | Done 23 Dec: 1,426 / 1,430 jobs (4 refused by the hard grade validator, 12.1 % edge). Drive / path grade caps, stairs off, connection to the mains, connect_to, walking, same-seed repeat 100 %. Start on the network 97.6 % and region 97.2 %: the guarantee pass empties 4 towns (bug) → reading failure. Density ×0.5 / ×2 / split follows (94 / 98 / 85 %). Realism: junctions and dead ends within the real IQR; blocks and main-to-main links too few; steep share 1.3 % vs 29 % real |
+| E3 bug fix (post hoc) | Towns with no main roads were emptied by the guarantee pass; the start point now seeds the network there | Done 28 Dec: 185 / 185 results of the 67 unaffected towns identical; start on the network and region 100 % (labelled post hoc; the pre-registered readings stay "failure"); side effect: "connected to the mains" 97.7 % in towns that have no main roads |
+| Street-shape controls | Max bend angle (60°, penalty inside the model's step choice), switchbacks (legs ≥ 40 m), minimum block size (2,500 m², tiny blocks opened by removing a local street); frozen on the KAIST dev site, tested on the 71 E3 towns | Done 28 Dec. Sharp bends −68 % (partial), blocks ≥ 2,500 m² 79 % (fails 95 %; 94 % where a block can be opened), street km 0.73 × controls off (**fails** the ≥ 0.75 "no harm" rule), dead-end share doubles. Exploratory extra-candidates variant: same result (km 0.73). Opt-in, default off; not used in the comparison |
+| All-pairs controls study | 2^(10−3) resolution-V factorial over 10 car-mode controls: every main effect and all 45 pairwise interactions; 30 development towns, seed 1 | Running on the lab server (518 / 1,920 jobs on 28 Dec, 11:15 KST; slower than the first estimate); analysis code, thresholds and figure script fixed before any result |
+| Head-to-head comparison | Same towns, same inputs: Task A (town from scratch) and Task B (local streets between real main roads) against procedural, least-cost, P&M, tensor-field, NTG-style and learned raster baselines; Holm-corrected contrasts | Protocol signed 28 Dec; Fang 2022 and Gu 2024 code reviewed (not reproducible as released, junction leak); amendment B2 binding (GPU use approved 28 Dec); shared vectoriser chosen on 5 tuning towns (closing 2 px, Douglas–Peucker 4 m; clean round-trip error 0.14); Task A runner built and smoke-tested on one tuning town (no comparison read); development set = E2 fold 0 (no overlap with earlier cities, nearest 326 km); a "better" claim needs the sealed confirmation set (draw authorised 28 Dec) |
 | E4 | Automatic realism test (always density-matched) | Planned |
 | E5 | Model size | Planned |
 | E6 | Confirmation on the sealed set hold-H2 (drawn after M20's hold-H walk) | Planned |
@@ -142,6 +157,11 @@ stairs_allowed, guarantee_drivable, seed)`.
 | Local-street training split | Local-street retraining uses only the frozen E2 towns (train-H, E1 primary, flat); validation = E2 fold 0 (30 towns), no town in both; the model never generates main roads (they are its given input) | 19 Dec |
 | Local-street readings | Retrained counts as better than v6 only if the median relative error on junctions/km² AND on main-to-main link share both fall on the 30 validation towns; block closure judged the same way against the retrained arm; fixed before training | 19 Dec |
 | Walking mode | Default is car mode (unchanged, checked bit-identical); in walking mode drive-grade measures cover mains + kept streets only, and stairs are marked by one rule (declared path grade > 20 %) on every panel, real included | 22 Dec |
+| Shape-control test | Readings (bend reduction, block share, no harm ≥ 0.75 street km and every hard control 100 %) and predictions fixed before the 71 test towns ran; dev-site values disclosed as set on KAIST | 28 Dec |
+| Comparison towns | Development results on E2 fold 0 only; a "better than" claim only on a fresh sealed confirmation set drawn by the committed rule before any comparison run (needs the user's authorisation) | 28 Dec |
+| Comparison repair pass | Every Task A arm also goes through one shared pass (our guarantee pass + block closure); only the largest connected main-road network under the cap stays fixed; other arms' streets are re-cut into ~25 m pieces (original points only) before the pass, ours enters exactly as in E3; the pass on raw output is a secondary result | 28 Dec |
+| Class-less output | Arms without road classes get main roads = the drivable edges with the highest length-weighted betweenness, up to the tuning towns' median real main share (0.198) | 28 Dec |
+| External code | Third-party code is read in full before running, run for evaluation only, never redistributed (no licence); weights loaded with the safe loader | 28 Dec |
 | Sealed data | Nothing in M22 reads hold-H, study-H, dev-H P2, the M12 test split or the M15 / M17 held-out metros | 2 Dec |
 
 **Known weaknesses (to be stated in the paper):**
@@ -156,6 +176,7 @@ stairs_allowed, guarantee_drivable, seed)`.
 * hierarchical generator (v2 smoke test, 6 towns): on the declared 8 m grade measure 42–49 % of real street length reads above 12 %, so the cap removes or reroutes far more than reality needs; junction density misses both ways (2.4–2.8× over or under, one collapse) with large seed-to-seed variance; mains switch back on steep hill sides and are heavier than real in rural towns; local streets sometimes run parallel to mains; the guarantee forces one network where real crops have 3–10 pieces; guide weights were set while looking at the smoke towns;
 * walking-town setting (demo, Machu Picchu): it stops the grade rule from deleting slopes, but the learned local stage proposes few streets inside small limits and its paths run along contours (14 % stairs vs real 60 %), so the result is not yet a convincing walking town; the 20 % stairs threshold was set by hand;
 * E3 (23 Dec): the guarantee pass can delete all local streets in a town (4 of 71 towns), so the start / region controls fail; the generator is much flatter than real towns (1.3 % vs 29 % of length over 12 %); only 11 of the 50 towns unseen in training.
+* street-shape controls (28 Dec): they cost about a quarter of the streets on the test towns (flat towns 0.56 ×) and double the dead-end share; the KAIST dev site (a dense city) did not show this, so the dev site was not representative;
 * local-street retraining (19 Dec): was started before the E3 trigger was read (user decision); its validation towns are training-pool towns (development numbers, no paper claim); the block-closure parameters (150 m radius, 200 m connector, 3× detour) were set by hand, not tuned.
 
 ## Generated towns

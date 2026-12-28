@@ -387,9 +387,10 @@ def to_road_graph(res: MainResult, L: float):
 
 
 # ---------------------------------------------------------------- grade-capped routes for the local pass
-def capped_route(R: Router, P, Q, max_len, dev_m=12.0):
+def capped_route(R: Router, P, Q, max_len, dev_m=12.0, accept=None):
     """Least-cost route under the cap between points P and Q (metres), as a polyline whose every segment passes the
-    declared measure (including the end pieces node -> cell), length <= max_len; else None."""
+    declared measure (including the end pieces node -> cell), length <= max_len; else None.
+    accept: optional poly -> bool (street-shape controls, scripts/m22_hier.py); a rejected route returns None."""
     a, b = _rc(P, R.H, R.W)[0], _rc(Q, R.H, R.W)[0]
     fa, fb = int(a[0] * R.W + a[1]), int(b[0] * R.W + b[1])
     D, pred, _ = R.dij(fa, limit=max_len * 40)
@@ -403,10 +404,13 @@ def capped_route(R: Router, P, Q, max_len, dev_m=12.0):
     poly = string_pull(poly, R.z, R.cap, dev_m)
     if np.hypot(*np.diff(poly, axis=0).T).sum() > max_len:
         return None
+    if accept is not None and not accept(poly):
+        return None
     return poly
 
 
-def connect_components(nodes, edges, cls, R: Router, max_len=250.0, min_comp_m=150.0, big_comp_m=500.0, big_len=600.0):
+def connect_components(nodes, edges, cls, R: Router, max_len=250.0, min_comp_m=150.0, big_comp_m=500.0, big_len=600.0,
+                       accept=None, seed_xy=None):
     """Grade-capped connectors: every drivable component not touching the main network (classes 0-1) is joined to the
     network by its least-cost route under the cap (every segment checked on the declared measure) if that route is
     <= max_len (<= big_len for components with >= big_comp_m of street: a neighbourhood gets an access road);
@@ -415,18 +419,31 @@ def connect_components(nodes, edges, cls, R: Router, max_len=250.0, min_comp_m=1
     from scipy.sparse.csgraph import connected_components
     H, W = R.H, R.W
     nodes, edges, cls = np.asarray(nodes, float), np.asarray(edges, int).reshape(-1, 2), np.asarray(cls, int)
+    seed = None
+    if seed_xy is not None and not np.isin(cls, (0, 1)).any():   # no main roads: the start point seeds the network
+        seed = len(nodes)
+        nodes = np.vstack([nodes, np.asarray(seed_xy, float).reshape(1, 2)])
     n = len(nodes)
     _, lab = connected_components(coo_matrix((np.ones(len(edges)), (edges[:, 0], edges[:, 1])), shape=(n, n)), directed=False)
     used = np.zeros(n, bool)
     used[edges.ravel()] = True
     net_labs = set(lab[edges[np.isin(cls, (0, 1))].ravel()].tolist())
+    if seed is not None:
+        net_labs = {int(lab[seed])}
     comps = {}
     for v in np.flatnonzero(used):
         if lab[v] not in net_labs:
             comps.setdefault(lab[v], []).append(v)
     in_net = np.isin(lab, list(net_labs)) & used
+    if seed is not None:
+        in_net[seed] = True
     elen = np.hypot(*(nodes[edges[:, 0]] - nodes[edges[:, 1]]).T)
+
+    def nbrs(v):                                         # neighbours of v in the input edges (for accept's end turns)
+        return np.r_[edges[edges[:, 0] == v, 1], edges[edges[:, 1] == v, 0]]
     new_nodes, new_edges, rep = [], [], {"components": len(comps), "joined": 0, "connector_km": 0.0, "short": 0}
+    if seed is not None:
+        rep["seeded_at_start"] = True
     def _join(cid):
         cv = np.array(comps[cid])
         lim = big_len if float(elen[np.isin(edges[:, 0], cv)].sum()) >= big_comp_m else max_len
@@ -452,6 +469,11 @@ def connect_components(nodes, edges, cls, R: Router, max_len=250.0, min_comp_m=1
                 ln = float(np.hypot(*np.diff(poly, axis=0).T).sum())
                 if ln > lim:
                     continue
+                if accept is not None:                       # street-shape controls: (poly, pre, post) -> bool
+                    ends = [nodes[nb[0]] if len(nb := nbrs(v)) == 1 else None for v in (int(cv[k]), int(tgt))]
+                    if not accept(poly, ends[0], ends[1]):
+                        rep["shape_rejected"] = rep.get("shape_rejected", 0) + 1
+                        continue
                 ids = [int(cv[k])]
                 for p in poly[1:-1]:
                     ids.append(n + len(new_nodes))

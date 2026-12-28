@@ -1,0 +1,89 @@
+{
+ "arm": "shape",
+ "towns": 71,
+ "bends_off_10m": {
+  "median_town_per_km": 5.0008413988786655,
+  "pooled_per_km": 7.422989071875248,
+  "pooled_per_km_60-100": 5.260876989491406,
+  "pooled_per_km_100-135": 0.9692226576203432,
+  "pooled_per_km_over135": 1.1928894247634994,
+  "share_straight_L": 0.6213895069558527
+ },
+ "bends_off_20m": {
+  "median_town_per_km": 3.8499151916096293,
+  "pooled_per_km": 4.3782499539326984,
+  "pooled_per_km_60-100": 2.8737089053858784,
+  "pooled_per_km_100-135": 0.7049593689046197,
+  "pooled_per_km_over135": 0.7995816796422006,
+  "share_straight_L": 0.6136299534621351
+ },
+ "bends_on_10m": {
+  "median_town_per_km": 1.4998169988791492,
+  "pooled_per_km": 1.9793445866544217,
+  "pooled_per_km_60-100": 0.7470142074888976,
+  "pooled_per_km_100-135": 0.5760597630418722,
+  "pooled_per_km_over135": 0.6562706161236519,
+  "share_straight_L": 0.5434574976122254
+ },
+ "bends_on_20m": {
+  "median_town_per_km": 1.2772210572460607,
+  "pooled_per_km": 1.6612018764512686,
+  "pooled_per_km_60-100": 0.9041950711036982,
+  "pooled_per_km_100-135": 0.3162522187163771,
+  "pooled_per_km_over135": 0.4407545866311934,
+  "share_straight_L": 0.6576166476995611
+ },
+ "bends_real_10m": {
+  "median_town_per_km": 0.4442306232257987,
+  "pooled_per_km": 0.47403179518436594,
+  "pooled_per_km_60-100": 0.44753080505988563,
+  "pooled_per_km_100-135": 0.0231417096861659,
+  "pooled_per_km_over135": 0.0033592804383144044,
+  "share_straight_L": 0.6803149606299213
+ },
+ "bends_real_20m": {
+  "median_town_per_km": 0.6902536331631964,
+  "pooled_per_km": 0.6684968072245665,
+  "pooled_per_km_60-100": 0.5983251714019989,
+  "pooled_per_km_100-135": 0.058227527597449674,
+  "pooled_per_km_over135": 0.011944108225117883,
+  "share_straight_L": 0.5159128978224455
+ },
+ "blocks_off": {
+  "share_ge_min_all_median_town": 0.33851631803399007,
+  "share_ge_min_among_removable_median_town": 0.3956118295019157,
+  "faces": 32782,
+  "tiny": 22300,
+  "tiny_by_reason": null,
+  "tiny_sliver_share": 0.24932735426008967,
+  "tiny_sliver_by_reason": null
+ },
+ "blocks_on": {
+  "share_ge_min_all_median_town": 0.78583790810193,
+  "share_ge_min_among_removable_median_town": 0.9419191919191919,
+  "faces": 4982,
+  "tiny": 714,
+  "tiny_by_reason": {
+   "bounded by main roads only": 432,
+   "protected by the corner rule": 192,
+   "removal undone for connectivity": 70,
+   "other (still removable)": 20
+  },
+  "tiny_sliver_share": 0.7366946778711485,
+  "tiny_sliver_by_reason": {
+   "bounded by main roads only": 0.9745370370370371,
+   "other (still removable)": 0.25,
+   "protected by the corner rule": 0.3125,
+   "removal undone for connectivity": 0.5714285714285714
+  }
+ },
+ "blocks_real": {
+  "share_ge_min_all_median_town": 0.75,
+  "share_ge_min_among_removable_median_town": 0.8142857142857143,
+  "faces": 8887,
+  "tiny": 2600,
+  "tiny_by_reason": null,
+  "tiny_sliver_share": 0.17961538461538462,
+  "tiny_sliver_by_reason": null
+ }
+}

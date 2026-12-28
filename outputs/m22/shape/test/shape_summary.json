@@ -1,0 +1,108 @@
+{
+ "jobs_on": 142,
+ "towns": 71,
+ "bend_reduction_median_town": 0.6787250660992041,
+ "bend_reading": "partial",
+ "blocks_ge_min_share_median_town": 0.78583790810193,
+ "block_reading": "fails",
+ "km_ratio_median_town": 0.7265292304793911,
+ "km_ratio_ok": false,
+ "hard_controls_share_of_runs": {
+  "drivable_edges_over_cap": 1.0,
+  "paths_over_max_path": 1.0,
+  "drivable_components_without_main": 0.971830985915493,
+  "connect_to_all_on_net": 1.0
+ },
+ "abs_err_junctions_per_km2": {
+  "on": 36.07181833445265,
+  "off": 29.853465025906736,
+  "closer": false
+ },
+ "median_junctions_per_km2": {
+  "on": 30.042613604732775,
+  "off": 55.43886390115807,
+  "real": 68.52413247699387
+ },
+ "abs_err_km_per_km2": {
+  "on": 4.321512494331653,
+  "off": 4.111270778041522,
+  "closer": false
+ },
+ "median_km_per_km2": {
+  "on": 7.902207985417433,
+  "off": 10.06060797830014,
+  "real": 11.951532854114731
+ },
+ "abs_err_dead_end_link_share": {
+  "on": 0.14957456182621745,
+  "off": 0.05343334220485835,
+  "closer": false
+ },
+ "median_dead_end_link_share": {
+  "on": 0.3060058120762028,
+  "off": 0.1356956650864013,
+  "real": 0.11764705882352941
+ },
+ "abs_err_blocks_per_km2": {
+  "on": 18.871658067542214,
+  "off": 18.878798716362507,
+  "closer": true
+ },
+ "median_blocks_per_km2": {
+  "on": 7.256280136812676,
+  "off": 17.06544261180009,
+  "real": 28.82519007155635
+ },
+ "abs_err_main_link_share": {
+  "on": 0.38922996861664605,
+  "off": 0.3552859008576993,
+  "closer": false
+ },
+ "median_main_link_share": {
+  "on": 0.34522204380143257,
+  "off": 0.4133531685731619,
+  "real": 0.8234292860937096
+ },
+ "abs_err_grade_share_over_12": {
+  "on": 0.2277938595320369,
+  "off": 0.23007181167105883,
+  "closer": true
+ },
+ "median_grade_share_over_12": {
+  "on": 0.01508614940360891,
+  "off": 0.009168377472048104,
+  "real": 0.2438967862603828
+ },
+ "abs_err_sharp_bends_per_km": {
+  "on": 1.052898702070621,
+  "off": 4.579325502521396,
+  "closer": true
+ },
+ "median_sharp_bends_per_km": {
+  "on": 1.542803102403329,
+  "off": 5.143469798896534,
+  "real": 0.4442306232257987
+ },
+ "abs_err_tiny_blocks_per_km2": {
+  "on": 5.225053504547887,
+  "off": 8.425098255368098,
+  "closer": true
+ },
+ "median_tiny_blocks_per_km2": {
+  "on": 1.115892549049186,
+  "off": 11.716643850255258,
+  "real": 6.824958219386205
+ },
+ "by_set_E1": {
+  "bend_reduction_median": 0.6549918936263696,
+  "blocks_ge_min_share_median": 0.6607142857142857
+ },
+ "by_set_M20F": {
+  "bend_reduction_median": 0.9268095357643185,
+  "blocks_ge_min_share_median": 0.9411530936659329
+ },
+ "by_set_M20H": {
+  "bend_reduction_median": 0.48440253125464394,
+  "blocks_ge_min_share_median": 0.7183333333333333
+ }
+}

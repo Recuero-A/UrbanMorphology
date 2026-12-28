@@ -62,7 +62,11 @@ SETTINGS = {
     "start_moved": {"start": "mirror"}, "region_hex": {"region": "hex"}, "connect_mid": {"connect": "mid"},
     "walking": {"walking": True},
     "rep": {},
+    # street-shape controls test (docs/M22_LOG.md "Street-shape controls", 25 Dec 2026): base + the three controls at
+    # the frozen settings; run by scripts/m22_shape.py into its own output folder, not part of the E3 job list
+    "shape": {"shape": True},
 }
+SHAPE_FROZEN = json.loads(os.environ.get("E3_SHAPE", "{}"))     # set by scripts/m22_shape.py from the log's frozen values
 PASS_VARIANTS = {"default": dict(stairs=True, max_path=0.35, guarantee=True),
                  "stairs_off": dict(stairs=False, max_path=0.35, guarantee=True),
                  "path20": dict(stairs=True, max_path=0.20, guarantee=True),
@@ -94,7 +98,7 @@ def rep_towns():
 def jobs():
     T = list(towns())
     J = [f"{t}__s{s}__base" for t in T for s in SEEDS]
-    J += [f"{t}__s{s}__{k}" for k in SETTINGS if k not in ("base", "rep") for t in T for s in SEEDS]
+    J += [f"{t}__s{s}__{k}" for k in SETTINGS if k not in ("base", "rep", "shape") for t in T for s in SEEDS]
     J += [f"{t}__s1__rep" for t in rep_towns()]
     return J
 
@@ -287,7 +291,7 @@ def arm_record(N, E, C, z8, cap, max_path, given_n, mains_xy_terms, start_xy, ct
         ctl["outside_region_edges"] = int((out > 1e-6).sum())
     Nd = N + [ox, oy]
     gen = {**E0.measure(Nd, E, C, Cpoly, F, land), **H.added_measures(Nd, E, C, Cpoly, land),
-           **grade_dist(N, E, z8, Cpoly, ox, oy)}
+           **grade_dist(N, E, z8, Cpoly, ox, oy), **H.shape_measures(Nd, E, C, Cpoly, land)}
     km_c = cell_km(N, E)
     gen["density_spearman"] = spearman(dens_cells[land_cells], km_c[land_cells])
     gen["km_west"], gen["km_east"] = float(km_c[:, :4].sum()), float(km_c[:, 4:].sum())
@@ -317,6 +321,11 @@ def run(job):
     H.guard_train(sid)
     S = SETTINGS[setting]
     cap = S.get("grade", 12) / 100
+    if S.get("shape"):
+        assert SHAPE_FROZEN.get("max_bend"), "shape setting needs E3_SHAPE (scripts/m22_shape.py)"
+        H.SHAPE.update(SHAPE_FROZEN)
+    if S.get("shape_cfg") is not None:                   # all-pairs factorial (scripts/m22_factorial.py)
+        H.SHAPE.update(S["shape_cfg"])
     t0 = time.time()
     real, site, dom, (ox, oy) = H.crop_inputs(sid)
     z8, w8 = MR.grid_from_domain(dom["elev"], dom["water"], L)
@@ -411,15 +420,19 @@ def run(job):
                   Cpoly=Cpoly, F=F, land=land, ox=ox, oy=oy, dens_cells=dens_cells, land_cells=land_cells,
                   mains_xy_terms=None, given_n=int(given.sum()))
     variants = PASS_VARIANTS if setting == "base" else {"default": PASS_VARIANTS["default"]}
+    if S.get("variants"):                                # all-pairs factorial: pass-level settings of this generation
+        variants = S["variants"]
     if walking:
         variants = {"default": dict(stairs=True, max_path=0.35, guarantee=False, walking=True)}
     out_v = {}
     try:
         for vn, V in variants.items():
             if V.get("walking"):
-                Nv, Ev, Cv, _, rep = H.guarantee_walking(N, Eg, Cg, given, cap, V["max_path"], z8, w8)
+                Nv, Ev, Cv, _, rep = H.guarantee_walking(N, Eg, Cg, given, cap, V["max_path"], z8, w8,
+                                                         anchor=snapped[i_start])
             else:
-                Nv, Ev, Cv, _, rep = H.guarantee(N, Eg, Cg, given, cap, V["max_path"], V["stairs"], V["guarantee"], z8, w8)
+                Nv, Ev, Cv, _, rep = H.guarantee(N, Eg, Cg, given, cap, V["max_path"], V["stairs"], V["guarantee"], z8, w8,
+                                                 anchor=snapped[i_start])
             conn = rep.pop("connectors")
             cut1 = 0
             if hexc is not None:
@@ -439,15 +452,18 @@ def run(job):
                 k = ins[Ec].all(1) | np.isin(Cc, (0, 1))
                 cut2 = int((~k).sum())
                 Ec, Cc = Ec[k], Cc[k]
+            brep = None
+            if H.SHAPE["min_block"]:                     # street-shape control: minimum block size, after closure
+                Ec, Cc, brep = H.open_tiny_blocks(Nc, Ec, Cc)
             r_clo = arm_record(Nc, Ec, Cc, z8, cap, V["max_path"], **common)
-            r_clo.update(closure_report=crep, cropped_outside_region=cut0 + cut1 + cut2)
+            r_clo.update(closure_report=crep, cropped_outside_region=cut0 + cut1 + cut2, blocks_report=brep)
             out_v[vn] = {"settings": V, "retrained": r_ret, "closure": r_clo}
     finally:
         install_region_router(None)
     gr = real["vehicular"]["unit_native"]
     RN, RE, RC = np.asarray(gr.nodes, float), np.asarray(gr.edges, int), np.asarray(gr.edge_class, int)
     rm = {**E0.measure(RN, RE, RC, Cpoly, F, land), **H.added_measures(RN, RE, RC, Cpoly, land),
-          **grade_dist(RN - [ox, oy], RE, z8, Cpoly, ox, oy)}
+          **grade_dist(RN - [ox, oy], RE, z8, Cpoly, ox, oy), **H.shape_measures(RN, RE, RC, Cpoly, land)}
     rkm = cell_km(RN - [ox, oy], RE)
     rm["density_spearman"] = spearman(block_mean(dens0)[land_cells], rkm[land_cells])
     rm["km_west"], rm["km_east"] = float(rkm[:, :4].sum()), float(rkm[:, 4:].sum())
@@ -458,7 +474,7 @@ def run(job):
     rec = {"job": job, "town": sid, "set": T[sid], "seed": seed, "setting": setting, "max_drive_grade": cap,
            "crop_origin": [ox, oy], "model": CKPT, "model_md5": md5(CKPT), "checkpoint_epoch": epoch,
            "code_md5": {p: md5(p) for p in ("scripts/m22_e3.py", "scripts/m22_hier.py", "src/urbanmorph/graphs/main_roads.py")},
-           "guide": H.GUIDE, "close": H.CLOSE,
+           "guide": H.GUIDE, "close": H.CLOSE, "shape": dict(H.SHAPE),
            "start_requested": None if start is None else start.tolist(),
            "start_rule": None if start is None else "default start mirrored through the crop centre, clipped to [200, 1848] m, then the nearest routable land cell", "start_snapped": snapped[i_start].tolist(),
            "connect_to_requested": ct.tolist(), "connect_to_snapped": snapped[ict].tolist(), "connect_to_source": ct_source,
@@ -471,7 +487,7 @@ def run(job):
            "rounds_used": int(sm._rounds), "round_cap": rc, "mains_s": t1 - t0, "locals_s": t2 - t1, "seconds": time.time() - t0,
            "host": platform.node(), "utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
     H.put_jgz(f, rec)
-    d = out_v["default"]["closure"]
+    d = (out_v.get("default") or next(iter(out_v.values())))["closure"]    # factorial jobs name their variants
     print(job, f"{rec['seconds']:.0f} s; mains {mr.info['km']:.1f} km {mr.info['reached']}/{mr.info['terminals']};"
           f" closure junctions/km2 {d['gen'].get('junctions_per_km2', 0):.0f} (real {rm.get('junctions_per_km2', 0):.0f});"
           f" controls {d['controls']}", flush=True)

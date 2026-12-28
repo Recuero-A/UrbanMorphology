@@ -1,0 +1,84 @@
+{
+ "towns": [
+  "DUC_1539",
+  "DUC_2524",
+  "DUC_2328",
+  "UC_4340",
+  "DUC_7831"
+ ],
+ "main_share_rule": 0.1982119014716815,
+ "chosen": {
+  "close_px": 2.0,
+  "spur_m": 0.0,
+  "dp_m": 4.0
+ },
+ "chosen_mean_errors": {
+  "composite_err": 0.2082307523280694,
+  "km_err": 0.18557038466742098,
+  "junction_err": 0.3191619684209225
+ },
+ "chosen_by_degradation": {
+  "blur": {
+   "composite_err": 0.2039,
+   "km_err": 0.2662,
+   "junction_err": 0.4485
+  },
+  "breaks": {
+   "composite_err": 0.3462,
+   "km_err": 0.2456,
+   "junction_err": 0.407
+  },
+  "clean": {
+   "composite_err": 0.1426,
+   "km_err": 0.1214,
+   "junction_err": 0.2185
+  },
+  "speckle": {
+   "composite_err": 0.1402,
+   "km_err": 0.1091,
+   "junction_err": 0.2026
+  }
+ },
+ "top5": [
+  {
+   "close_px": 2,
+   "spur_m": 0.0,
+   "dp_m": 4.0,
+   "composite_err": 0.2082,
+   "km_err": 0.1856,
+   "junction_err": 0.3192
+  },
+  {
+   "close_px": 2,
+   "spur_m": 15.0,
+   "dp_m": 4.0,
+   "composite_err": 0.2082,
+   "km_err": 0.1856,
+   "junction_err": 0.3192
+  },
+  {
+   "close_px": 2,
+   "spur_m": 0.0,
+   "dp_m": 2.0,
+   "composite_err": 0.2083,
+   "km_err": 0.1658,
+   "junction_err": 0.3192
+  },
+  {
+   "close_px": 2,
+   "spur_m": 15.0,
+   "dp_m": 2.0,
+   "composite_err": 0.2083,
+   "km_err": 0.1658,
+   "junction_err": 0.3192
+  },
+  {
+   "close_px": 2,
+   "spur_m": 30.0,
+   "dp_m": 2.0,
+   "composite_err": 0.2097,
+   "km_err": 0.1729,
+   "junction_err": 0.3657
+  }
+ ]
+}

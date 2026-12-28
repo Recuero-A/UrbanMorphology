@@ -1,0 +1,8 @@
+{
+  "frozen": "2026-12-28, docs/M22_LOG.md 'Street-shape controls: freeze and pre-test amendment'",
+  "shape": {"max_bend": 60.0, "k_bend": 6.0, "switchbacks": true, "min_leg": 40.0, "min_block": 2500.0, "hook_m": 30.0,
+            "bend_inside": true, "resample": 0},
+  "shape_resample": {"max_bend": 60.0, "k_bend": 6.0, "switchbacks": true, "min_leg": 40.0, "min_block": 2500.0,
+                     "hook_m": 30.0, "bend_inside": true, "resample": 2},
+  "note": "shape = primary test arm; shape_resample = secondary, exploratory (failed the dev stopping rule on street km, 0.899 < 0.90)"
+}
