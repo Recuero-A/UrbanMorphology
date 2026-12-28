@@ -66,7 +66,7 @@ def load(layers: list, split: str):
     def stack(layer):
         f = tiles(layer, split)
         return np.stack([np.asarray(Image.open(f[n]).convert("L")) for n in ref])[:, None]
-    return ref, stack("road"), np.concatenate([stack(l) for l in layers], 1)
+    return ref, stack("road"), (np.concatenate([stack(l) for l in layers], 1) if layers else None)
 
 
 def setup(cfg: str):

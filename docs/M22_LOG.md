@@ -1827,3 +1827,51 @@ environment manifest), `configs/m22_h2h_grids.json`, `configs/m22_h2h_tuning_tow
   19 (server: 40 cores, 359 GB free, no other user busy). Budgets: during the GPU reproduction 8 all-pairs + 3 GPU jobs
   + 1 vectoriser re-run (started now) + 4 tuning; after it, tuning 7 while the vectoriser re-run lasts, then 8 (pool
   global cap `H2H_TOTAL_CAP=16`). Tuning run times are not §4.8 costs (evaluation run times are measured separately).
+
+## Gu 2024 reproduction: result (28 Dec 2026; read by the rule committed before training)
+
+Chicago test tiles (2,107), lowest-training-loss epoch, full 1,000-step sampling, their metric (binarise > 127, per-tile
+pixel F1 / IoU, averaged). (The score step first failed on a bug in our runner — `load([])` with no context layers;
+fixed, the saved samples re-scored; nothing re-trained or re-sampled.)
+
+| Configuration | Epoch | F1 | IoU | Paper F1 / IoU | Reading (B2: > 20 % relative below the paper's F1 = "below published performance") |
+|---|---|---|---|---|---|
+| model 5 (with the target's junctions; oracle only) | 31 | 0.727 | 0.590 | 0.746 / 0.615 | reproduced (−2.6 %) |
+| model 4 (9 land-use layers + DEM + slope) | 38 | 0.094 | 0.050 | 0.167 / 0.092 | **below published performance** (−44 %); the arm stays in, labelled |
+| model4_ours (built area + water + DEM + slope) | 35 | 0.147 | 0.080 | — | (cost of our input reduction: none visible; it scores higher than our model 4) |
+
+Road-pixel share, generated / real: model 5 0.122 / 0.140, model 4 **0.069** / 0.140, model4_ours 0.146 / 0.140.
+*Exploratory, post hoc (no claim):* without the junction input, pixel F1 is about what independent placement at the
+same road share gives (2pq / (p + q): model 4 0.092 vs 0.094 observed; model4_ours 0.143 vs 0.147); our model 4 drew
+half the real road share, which by itself explains most of its gap to the paper. The paper's own Chicago numbers (model
+4 0.167 below its unconditional baseline 0.180) point the same way: pixel F1 does not measure leak-free generation, which
+is why the comparison uses the §5 graph measures. The model-5 reproduction shows the architecture, schedule and metric
+are reproduced faithfully. Compute: 3 V100s, ~3.6 h training + ~6 h sampling each.
+
+## Vectoriser check re-run with the junction-graph class rule (D5; 28 Dec 2026)
+
+Same 5 towns, settings and degradations; chosen setting unchanged (closing 2 px, no spur pruning, Douglas–Peucker 4 m);
+`outputs/m22/h2h/vectorise_check_D/`. The raster arms use this setting.
+
+## Baseline tuning, stage 1 (28 Dec 2026; amendment D4)
+
+All 390 runs done (12 configurations × 6 tuning towns × 5 arms, + C1 seed 2), no crash or time-out. Mean "+ shared pass"
+composite at ×1 (lower is better); top 3 go to stage 2:
+
+| Arm | Top 3 (mean) | C1 (default) | Worst | C1 seed 1 vs 2, mean abs. difference per town |
+|---|---|---|---|---|
+| Galin P | C9 0.374, C11 0.377, C1 0.391 | 0.391 | 1.169 | 0.167 |
+| tracer | C8 0.533, C6 0.538, C11 0.549 | 0.575 (ineligible) | 0.662 | — (C1 seed 1 failed on one town) |
+| least-cost paths | C12 0.462, C3 0.475, C7 0.484 | 0.519 | 1.021 | 0.000 (deterministic: anchors start at the start point) |
+| citygen | C2 0.382, C8 0.397, C3 0.413 | 0.422 | 0.825 | 0.104 |
+| A0 | C3 0.500, C2 0.559, C12 0.602 | 0.889 | 0.902 | 0.465 |
+
+* **Seed noise is larger than most selection margins** (Galin P, citygen, A0): the choice among the top 3 is partly
+  chance; this is reported with the selection, as D4 intended.
+* **Two tracer runs failed by the D6 rule** (C1 on DUC_1397, C7 on DUC_2328): the pass output was empty although the
+  native output had 43 / 64 km of streets. The class rule's mains were fragmented and mostly steep, so the largest
+  connected main network under the cap had only 4 / 11 edges, and every other piece was removed for not reaching it.
+  By the declared rule C1 and C7 are ineligible (neither was in the top 3). This is a weakness of the shared pass for
+  arms whose main roads are fragmented; it is left unchanged during tuning, and how often it happens is reported per
+  arm in the evaluation.
+* Stage 2 (top 3 × 4 knob settings × 6 towns = 360 runs) started 28 Dec ~13:10 UTC (8 tuning workers + 8 all-pairs).
