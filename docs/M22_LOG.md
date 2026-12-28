@@ -1823,3 +1823,7 @@ environment manifest), `configs/m22_h2h_grids.json`, `configs/m22_h2h_tuning_tow
   of the four procedural arms after the fix (DUC_1539, seed 1, ×1, C1; harness check only): Galin P 54 s, tracer 153 s,
   citygen 32 s, least-cost paths 126 s; Galin P and citygen identical to the Mac, tracer and least-cost paths differ
   slightly (package builds), so all comparison runs stay on the server.
+* *Thread limit raised (user approval, 28 Dec 2026):* up to 16 of this user's CPU-bound threads on the lab server, nice
+  19 (server: 40 cores, 359 GB free, no other user busy). Budgets: during the GPU reproduction 8 all-pairs + 3 GPU jobs
+  + 1 vectoriser re-run (started now) + 4 tuning; after it, tuning 7 while the vectoriser re-run lasts, then 8 (pool
+  global cap `H2H_TOTAL_CAP=16`). Tuning run times are not §4.8 costs (evaluation run times are measured separately).
