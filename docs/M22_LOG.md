@@ -1764,3 +1764,50 @@ water channel"), so the reduced reproduction uses exactly those two land-use lay
 **Reading** (B2): a reproduction more than 20 % relative below the paper's F1 (model 4 < 13.4 %, model 5 < 59.7 %)
 keeps the arm in, labelled "below published performance" in every table. **Compute:** lab server GPUs 0–2, one process
 each at nice 19; the all-pairs study's workers are lowered from 8 to 5 while they run, so the thread count stays ≤ 8.
+
+## Head-to-head amendment D: baseline inputs, grids, knobs, tuning (28 Dec 2026; written and committed before any tuning run)
+
+**Why.** A code reading of the five Task A baselines (helper agent, read-only) found: the least-cost-path anchors sat on
+gentle land and citygen used its own noise population, so neither got the built-up input §2 names; the tracer had no
+terrain-aligned field; the tracer's 6 km budget flattens the top of its knob sweep; A0 had no density knob. A first
+draft (12 configurations per arm, selection at ×1) went to an independent methods review.
+
+**Review (blocking):** (1) every §2 input, not only built-up: the 12 % cap natively in every configuration (Galin's
+"gmax 0.12" was not a 12 % cap: steps are impassable only above 1.5 · gmax) and the start point; (2) one built-up rule
+for all arms, and the false sentence "built-up reaches them through the shared pass" corrected (the pass takes no
+built-up input); (3) selection at ×1 rewards configurations that only lower density (tracer and citygen made ~2.4× the
+real junctions at ×1): two stages with matched-density selection; (4) the junction-graph class rule is a definition
+change: specify it and re-run the vectoriser check; (5) failure rules in advance; (6) runner fixes (configuration id in
+the result key, file checksums, frozen environment); (7) no development-town run before every Task A arm is frozen.
+Approved: citygen population = GHSL, the tracer's terrain field, dropping KAIST (its connect_highways feed real
+arterials, against Task A's rule).
+**Answers:** all adopted (protocol §12), with two deliberate differences, both stated as one rule ("an arm uses an input
+natively only where its published design has a mechanism for it"):
+* *Built-up:* given to citygen and least-cost paths only (their designs have a population map / built-up anchors); the
+  reviewer's alternative (density modulation for every arm with a local density parameter) would have meant designing
+  new variants of Galin P, the tracer and A0.
+* *Cap:* the tracer keeps its frozen M15 default (cap off); Chen 2008 has no slope limit. Functional observation (smoke
+  run, DUC_1539, seed 1, ×1, not a score comparison): with the M15 tracer's optional 12 % ceiling every streamline
+  stops at its first steep step and the arm produces almost no street (0 junctions after the pass), i.e. the arm would
+  be a straw man rather than a weaker method.
+* Least-cost anchors: the review's top-quarter rule (the median of built-up share is 0 in mostly unbuilt crops) and
+  the start point as the first anchor, both adopted.
+**D9 (found in the same smoke runs, before any tuning):** class-less arms used to enter the pass with no mains; the pass
+then anchors the network on the piece nearest the start point (the E3 rule for a town without mains). Once the tracer's
+first streamline started at the start point (D1), its hillside piece was cut back by the steep-edge rule and every
+other piece was removed for not reaching it: 58 km → 0.24 km. Class-less output now gets the class rule right after
+generation (B2's wording) and enters the pass like every other arm. Smoke after the fix (DUC_1539, seed 1, ×1, C1;
+harness check only): tracer shared composite 0.440 (124 junctions / km²), Galin P 0.415 (33), least-cost paths 0.504
+(49), citygen 0.390 (48; native 0.175 with the GHSL population), real 50.
+**Class rule (D5):** the Mac / server difference in the least-cost-path arm (mains 8.74 vs 8.70 km) was traced to the
+raw R output itself (383 vs 382 junction segments; terra 1.8.54 vs 1.8.42), not to float ties, so that reason was
+dropped; all comparison runs happen on the server, with package versions recorded per result. The junction-graph rule
+takes 0.15 s on the least-cost-path smoke graph (7,678 edges → 382 segments; the per-edge rule took minutes).
+**Code:** `procedural_terrain.py` (optional α, gmax, hard cap, RNG layout, detour, Chaikin passes, forced seeds; defaults
+reproduce M12), `field_tracer.py` (optional start point), `m22_vectorise_check.py` (exact junction-graph class rule;
+`VEC_EXACT` / `VEC_OUT` for the re-run on its first 5 towns), `m18_ext_leastcostpath.R` (optional ordered pair list,
+`max_slope` "none"), `m18_external.py` (pair-list and extra-parameter hooks, R versions in the stats; defaults
+unchanged), `m18_citygen/runner.ts` (optional GHSL population file and config overrides, angle limits re-created from
+upstream's function), `m22_h2h.py` (configuration ids, D1–D3 arms, D9, versions and checksums per record),
+`m22_h2h_tune.py` (two-stage tuning, pool with a worker file, time limits and one retry, failure records, selection,
+environment manifest), `configs/m22_h2h_grids.json`, `configs/m22_h2h_tuning_towns.txt` (KAIST → DUC_1397).

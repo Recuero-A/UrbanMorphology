@@ -9,6 +9,12 @@ simple network layout:
    1.5 * g_max is impassable; water costs BETA per metre and a crossing longer than the class span limit is rejected;
 4. paths are smoothed (Chaikin, 2 passes); pieces over water become BRIDGE edges.
 Curvature is not penalised inside the search (that would need direction states); the smoothing stands in for it.
+
+Optional settings (M22 head-to-head amendment D; the defaults reproduce the M12 baseline exactly): ``alpha`` (slope cost
+weight), ``gmax`` (slope cost scale; default the class threshold), ``hard_cap`` (a grid step steeper than this grade is
+impassable, in addition to the 1.5 * gmax rule: the Task A maximum drive grade), ``layout`` ("gabriel" or "rng", the
+relative-neighbourhood graph), ``detour`` (maximum path / straight-line ratio), ``chaikin`` (smoothing passes) and
+``seeds`` (points forced into the seed set, e.g. the start point).
 """
 
 from __future__ import annotations
@@ -50,13 +56,14 @@ def gabriel(pts):
     return out
 
 
-def grid_graph(t: Terrain, th: Thresholds):
+def grid_graph(t: Terrain, th: Thresholds, alpha: float = ALPHA, gmax: float | None = None,
+               hard_cap: float | None = None):
     n = int(TILE_M / RES)
     xc = (np.arange(n) + 0.5) * RES
     X, Y = np.meshgrid(xc, TILE_M - xc)
     z = t.sample(X.ravel(), Y.ravel()).reshape(n, n)
     wet = water_kind_at(t, X.ravel(), Y.ravel()).reshape(n, n) > 0
-    gmax = th.grade_max[CLS]
+    gmax = th.grade_max[CLS] if gmax is None else gmax
     rows, cols, w = [], [], []
     idx = np.arange(n * n).reshape(n, n)
     for dr, dc in ((0, 1), (1, 0), (1, 1), (1, -1)):
@@ -66,15 +73,35 @@ def grid_graph(t: Terrain, th: Thresholds):
         L = RES * np.hypot(dr, dc)
         za, zb = z.ravel()[a], z.ravel()[b]
         g = np.abs(zb - za) / L
-        cost = L * (1 + ALPHA * (g / gmax) ** 2)
+        cost = L * (1 + alpha * (g / gmax) ** 2)
         ww = wet.ravel()[a] | wet.ravel()[b]
         cost = np.where(ww, L * BETA, cost)
         bad = (~ww & (g > 1.5 * gmax)) | ~np.isfinite(cost)
+        if hard_cap is not None:
+            bad |= ~ww & (g > hard_cap)
         rows += [a[~bad], b[~bad]]
         cols += [b[~bad], a[~bad]]
         w += [cost[~bad], cost[~bad]]
     W = coo_matrix((np.concatenate(w), (np.concatenate(rows), np.concatenate(cols))), shape=(n * n, n * n)).tocsr()
     return W, n, wet
+
+
+def rng_graph(pts):
+    """Relative-neighbourhood graph: Delaunay edges (a, b) with no point c closer to both a and b than they are to each
+    other (a subgraph of the Gabriel graph)."""
+    if len(pts) < 3:
+        return [(0, 1)] if len(pts) == 2 else []
+    tri = Delaunay(pts)
+    edges = {tuple(sorted((s[i], s[j]))) for s in tri.simplices for i, j in ((0, 1), (1, 2), (0, 2))}
+    out = []
+    for a, b in sorted(edges):
+        dab = np.hypot(*(pts[a] - pts[b]))
+        da, db = np.hypot(*(pts - pts[a]).T), np.hypot(*(pts - pts[b]).T)
+        m = np.maximum(da, db)
+        m[[a, b]] = np.inf
+        if (m >= dab).all():
+            out.append((a, b))
+    return out
 
 
 def chaikin(p, passes=2):
@@ -88,9 +115,11 @@ def chaikin(p, passes=2):
     return p
 
 
-def sample_P(t: Terrain, rng, density_per_km2: float, th: Thresholds | None = None):
+def sample_P(t: Terrain, rng, density_per_km2: float, th: Thresholds | None = None, alpha: float = ALPHA,
+             gmax: float | None = None, hard_cap: float | None = None, layout: str = "gabriel", detour: float = 1.8,
+             chaikin_passes: int = 2, seeds=None):
     th = th or Thresholds()
-    W, n, wet = grid_graph(t, th)
+    W, n, wet = grid_graph(t, th, alpha, gmax, hard_cap)
 
     def ok(p):
         z = t.sample(p[:1], p[1:2])
@@ -98,13 +127,19 @@ def sample_P(t: Terrain, rng, density_per_km2: float, th: Thresholds | None = No
 
     radius = 0.9 / np.sqrt(max(density_per_km2, 1.0) / 1e6)
     pts = poisson_disk(rng, radius, ok)
+    if seeds is not None and len(seeds):                       # forced seeds (start point); Poisson points too close dropped
+        S = np.asarray(seeds, float).reshape(-1, 2)
+        S = S[[ok(q) for q in S]]
+        if len(S):
+            keep = np.array([np.hypot(*(S - q).T).min() >= radius for q in pts], bool) if len(pts) else np.zeros(0, bool)
+            pts = np.vstack([S, pts[keep]]) if len(pts) else S
     if len(pts) < 2:
         return build_graph([], classes=[], levels=[], structs=[])
     cell = lambda p: int(min(n - 1, (TILE_M - p[1]) // RES)) * n + int(min(n - 1, p[0] // RES))
     cells = np.array([cell(p) for p in pts])
     D, pred = dijkstra(W, indices=cells, return_predecessors=True)
     lines, lev, st = [], [], []
-    for a, b in gabriel(pts):
+    for a, b in (rng_graph(pts) if layout == "rng" else gabriel(pts)):
         if not np.isfinite(D[a, cells[b]]):
             continue
         path, v = [], cells[b]
@@ -115,12 +150,12 @@ def sample_P(t: Terrain, rng, density_per_km2: float, th: Thresholds | None = No
         rc = np.array([divmod(v, n) for v in path[::-1]])
         xy = np.c_[(rc[:, 1] + 0.5) * RES, TILE_M - (rc[:, 0] + 0.5) * RES]
         xy[0], xy[-1] = pts[a], pts[b]
-        if np.hypot(*(xy[-1] - xy[0])) and np.sum(np.hypot(*np.diff(xy, axis=0).T)) / np.hypot(*(xy[-1] - xy[0])) > 1.8:
+        if np.hypot(*(xy[-1] - xy[0])) and np.sum(np.hypot(*np.diff(xy, axis=0).T)) / np.hypot(*(xy[-1] - xy[0])) > detour:
             continue                                            # implausible detour: not built
         w = wet.ravel()[np.array(path[::-1])]
         if w.sum() * RES > th.bridge_span_max[CLS]:
             continue
-        xy = chaikin(xy)
+        xy = chaikin(xy, chaikin_passes)
         wk = water_kind_at(t, xy[:, 0], xy[:, 1]) > 0
         # split into ground / bridge pieces
         start = 0                                               # runs of wet / dry points; pieces share end points

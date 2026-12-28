@@ -29,8 +29,9 @@ from urbanmorph.terrain.road_feasibility import water_kind_at
 
 
 def trace(d: dict, sf: StyleField, pots, rng, step: float = 26.0, d_sep: float = 78.0, max_km: float = 6.0,
-          max_steps: int = 60, cls: int = 2, grade_cap: str = "off"):
-    """(RoadGraph, stats). ``sf`` must carry a heading field (grid / organic / radial / mixture)."""
+          max_steps: int = 60, cls: int = 2, grade_cap: str = "off", start_xy=None):
+    """(RoadGraph, stats). ``sf`` must carry a heading field (grid / organic / radial / mixture). ``start_xy`` (tile
+    metres; M22 amendment D) replaces the random start near the tile centre when it is dry; default unchanged."""
     if not sf.weights:
         raise ValueError("the tracer needs a heading field")
     tf = TerrainField(terrain_of(d))
@@ -38,7 +39,11 @@ def trace(d: dict, sf: StyleField, pots, rng, step: float = 26.0, d_sep: float =
     stats = Counter()
     s = GenState()
     start = np.array([256.0, 256.0]) + rng.uniform(-30, 30, 2)
-    for _ in range(200):                                     # a dry start point near the centre
+    given = start_xy is not None and water_kind_at(tf.t, np.asarray(start_xy, float)[:1],
+                                                     np.asarray(start_xy, float)[1:2])[0] == 0
+    if given:
+        start = np.asarray(start_xy, float).copy()
+    for _ in range(0 if given else 200):                     # a dry start point near the centre
         if water_kind_at(tf.t, start[:1], start[1:])[0] == 0:
             break
         start = np.array([256.0, 256.0]) + rng.uniform(-200, 200, 2)

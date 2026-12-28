@@ -1,0 +1,206 @@
+{
+ "_doc": "M22 head-to-head amendment D2: tuning configurations per Task A arm. C1 = the arm's default with the D1 inputs (12 % cap, start point, built-up where the published design has a density input); later configurations list only what differs from C1. Parameter names are the keyword arguments of the arm functions in scripts/m22_h2h.py.",
+ "galin_P": {
+  "C1": {},
+  "C2": {
+   "alpha": 1.0
+  },
+  "C3": {
+   "alpha": 16.0
+  },
+  "C4": {
+   "gmax": 0.12
+  },
+  "C5": {
+   "gmax": 0.12,
+   "alpha": 16.0
+  },
+  "C6": {
+   "layout": "rng"
+  },
+  "C7": {
+   "layout": "rng",
+   "alpha": 16.0
+  },
+  "C8": {
+   "detour": 2.5
+  },
+  "C9": {
+   "detour": 2.5,
+   "alpha": 16.0
+  },
+  "C10": {
+   "chaikin": 0
+  },
+  "C11": {
+   "chaikin": 4
+  },
+  "C12": {
+   "layout": "rng",
+   "detour": 2.5
+  }
+ },
+ "tracer": {
+  "C1": {},
+  "C2": {
+   "amp": 20.0
+  },
+  "C3": {
+   "amp": 70.0
+  },
+  "C4": {
+   "scale": 125.0
+  },
+  "C5": {
+   "scale": 500.0
+  },
+  "C6": {
+   "field": "grid"
+  },
+  "C7": {
+   "field": "radial"
+  },
+  "C8": {
+   "field": "terrain"
+  },
+  "C9": {
+   "terrain_w": 0.5
+  },
+  "C10": {
+   "field": "grid",
+   "terrain_w": 0.5
+  },
+  "C11": {
+   "terrain_w": 0.75
+  },
+  "C12": {
+   "field": "radial",
+   "terrain_w": 0.5
+  }
+ },
+ "lcp": {
+  "C1": {},
+  "C2": {
+   "cost": "tobler"
+  },
+  "C3": {
+   "crit": 8
+  },
+  "C4": {
+   "crit": 16
+  },
+  "C5": {
+   "pairs": "delaunay"
+  },
+  "C6": {
+   "pairs": "rng"
+  },
+  "C7": {
+   "nb": 8
+  },
+  "C8": {
+   "nb": 32
+  },
+  "C9": {
+   "crit": 8,
+   "nb": 32
+  },
+  "C10": {
+   "cost": "tobler",
+   "nb": 32
+  },
+  "C11": {
+   "pairs": "delaunay",
+   "nb": 32
+  },
+  "C12": {
+   "snap": 16.0
+  }
+ },
+ "citygen": {
+  "C1": {},
+  "C2": {
+   "fwd": 5.0
+  },
+  "C3": {
+   "fwd": 30.0
+  },
+  "C4": {
+   "branch": 0.2
+  },
+  "C5": {
+   "branch": 0.7
+  },
+  "C6": {
+   "snap": 100.0
+  },
+  "C7": {
+   "rotate": 30.0
+  },
+  "C8": {
+   "hw_branch": 0.15
+  },
+  "C9": {
+   "fwd": 30.0,
+   "branch": 0.7
+  },
+  "C10": {
+   "fwd": 5.0,
+   "branch": 0.2
+  },
+  "C11": {
+   "fwd": 5.0,
+   "branch": 0.7,
+   "snap": 100.0
+  },
+  "C12": {
+   "fwd": 30.0,
+   "branch": 0.2
+  }
+ },
+ "learned_A0": {
+  "C1": {},
+  "C2": {
+   "lam_dead": 0.32
+  },
+  "C3": {
+   "lam_dead": 0.0
+  },
+  "C4": {
+   "masked": true
+  },
+  "C5": {
+   "masked": true,
+   "lam_dead": 0.32
+  },
+  "C6": {
+   "masked": true,
+   "lam_dead": 0.0
+  },
+  "C7": {
+   "temperature": 0.7
+  },
+  "C8": {
+   "lam_dead": 0.32,
+   "temperature": 0.7
+  },
+  "C9": {
+   "lam_dead": 0.0,
+   "temperature": 0.7
+  },
+  "C10": {
+   "masked": true,
+   "temperature": 0.7
+  },
+  "C11": {
+   "masked": true,
+   "lam_dead": 0.32,
+   "temperature": 0.7
+  },
+  "C12": {
+   "masked": true,
+   "lam_dead": 0.0,
+   "temperature": 0.7
+  }
+ }
+}

@@ -39,6 +39,7 @@ NORMALISE = os.environ.get("H2H_RAW", "0") != "1"     # H2H_RAW=1: secondary ana
 L, W, CAP, MAX_PATH = 2048.0, 512.0, 0.12, 0.35
 TUNING = ROOT / "configs" / "m22_h2h_tuning_towns.txt"
 VEC_SUMMARY = ROOT / "outputs" / "m22" / "h2h" / "vectorise_check" / "summary.json"
+GRIDS = ROOT / "configs" / "m22_h2h_grids.json"         # amendment D2: tuning configurations per arm (C1 = default)
 # default knob per arm (the arm's published / prior default); the 5 density settings are fixed in the tuning phase
 DEFAULT_KNOB = {"ours": 1.0, "galin_P": 1.0, "tracer": 1.0, "learned_A0": 1.0, "lcp": 1.0, "citygen": 1.0}
 NATIVE_CLASSES = {"ours": True, "galin_P": False, "tracer": False, "learned_A0": True, "lcp": False, "citygen": True}
@@ -56,8 +57,32 @@ def put_jgz(f: Path, obj):
     tmp.rename(f)
 
 
-def result_file(arm, sid, seed, knob):
-    return OUT / arm / f"{sid}__s{seed}__k{knob:g}.json.gz"
+def result_file(arm, sid, seed, knob, cfg="C1"):
+    return OUT / arm / f"{sid}__s{seed}__k{knob:g}__{cfg}.json.gz"
+
+
+def grid_params(arm, cfg):
+    """Parameters of configuration ``cfg`` of ``arm`` (amendment D2): C1 = {} (the arm's default), others list only
+    what differs from C1. Unknown configurations are refused."""
+    if arm == "ours":
+        assert cfg == "C1", "ours is frozen (protocol 4.3)"
+        return {}
+    G = json.loads(GRIDS.read_text()) if GRIDS.exists() else {}
+    if cfg == "C1" and cfg not in G.get(arm, {}):
+        return {}
+    return dict(G[arm][cfg])
+
+
+def versions():
+    """Package versions recorded in every result (outputs of the R / Node arms differ slightly across builds)."""
+    import importlib.metadata as md
+    v = {"python": platform.python_version()}
+    for k in ("numpy", "scipy", "networkx", "shapely", "scikit-image", "torch"):
+        try:
+            v[k] = md.version(k)
+        except md.PackageNotFoundError:
+            pass
+    return v
 
 
 # ---------------------------------------------------------------- inputs (same for every arm)
@@ -110,7 +135,7 @@ def class_rule(N, E, C):
     drv = C != 3
     if drv.sum() == 0:
         return C
-    C[drv] = cr(N, E[drv], main_share())
+    C[drv] = cr(N, E[drv], main_share(), exact=True)       # exact: machine-independent ties (log, 28 Dec)
     return C
 
 
@@ -256,43 +281,103 @@ def offsets():
     return [(c * W, r * W) for r in range(n) for c in range(n)]
 
 
-def arm_galin_P(inp, seed, knob):
+def _no_extra(arm, prm):
+    if prm:
+        raise ValueError(f"{arm}: unknown configuration keys {sorted(prm)}")
+
+
+def start_window(inp):
+    """(window index j, start in that window's tile metres); windows are offsets() / window_tiles order."""
+    x, y = map(float, inp["start"])
+    n = int(L // W)
+    c, r = min(int(x // W), n - 1), min(int(y // W), n - 1)
+    return r * n + c, np.array([x - c * W, y - r * W])
+
+
+def arm_galin_P(inp, seed, knob, cfg="C1", alpha=4.0, gmax=None, layout="gabriel", detour=1.8, chaikin=2, **prm):
     """Baseline P (M12): Poisson junction seeds + Gabriel graph + slope-cost least-cost links, per 512 m window, merged
-    without joining (as on the KAIST site). Knob: multiplier of the reference junction density."""
+    without joining (as on the KAIST site). Amendment D: the Task A cap is a hard limit on every grid step (D1), the
+    start point is a forced seed of its window, grid settings (D2). Knob: multiplier of the reference junction
+    density (D3)."""
     from urbanmorph.experiments.references import TH, median_density
     from urbanmorph.graphs.procedural_terrain import sample_P
     from urbanmorph.graphs.tc_global import window_tiles
     from urbanmorph.graphs.terrain_generate import terrain_of
+    _no_extra("galin_P", prm)
+    js, sl = start_window(inp)
     tiles = window_tiles(inp["dom"], L)
-    gs = [sample_P(terrain_of(t), np.random.default_rng([seed, j]), knob * median_density(), TH) for j, t in enumerate(tiles)]
+    gs = [sample_P(terrain_of(t), np.random.default_rng([seed, j]), knob * median_density(), TH, alpha=alpha,
+                   gmax=gmax, hard_cap=CAP, layout=layout, detour=detour, chaikin_passes=chaikin,
+                   seeds=sl[None] if j == js else None) for j, t in enumerate(tiles)]
     N, E, C = merge(gs, offsets())
-    return N, E, np.where(C == 3, 2, C), {"density": knob * median_density()}
+    return N, E, np.where(C == 3, 2, C), {"density": knob * median_density(), "start_window": js}
 
 
-def arm_tracer(inp, seed, knob, style="organic"):
-    """M15 tensor-field tracer (Chen et al. 2008-style streamlines), per 512 m window. Knob: street spacing divided by
-    knob (d_sep = 78 m / knob, step 26 m / knob)."""
+class TerrainMix:
+    """A heading field for the tracer (``weights`` + ``direction(kind, p)``, all field_tracer uses): the style field's
+    directions mixed with a terrain-aligned cross field (major direction along the contour of the 8 m terrain smoothed
+    with sigma 64 m; the 4-fold circle makes 'across' the minor direction). Amendment D1 / D2."""
+
+    def __init__(self, sf, w_terrain, z8, dx, dy):
+        from scipy import ndimage
+        zs = ndimage.gaussian_filter(np.asarray(z8, float), 64.0 / 8.0, mode="nearest")
+        gy, gx = np.gradient(zs, 8.0)
+        self.ang = np.arctan2(-gy, gx) + np.pi / 2           # row 0 = north: dz/dy = -d/drow
+        self.n, self.dx, self.dy, self.sf = zs.shape[0], dx, dy, sf
+        base = {k: v * (1 - w_terrain) for k, v in sf.weights.items()} if w_terrain < 1 else {}
+        self.weights = {**base, "terrain": float(w_terrain)}
+
+    def direction(self, kind, m):
+        if kind != "terrain":
+            return self.sf.direction(kind, m)
+        x, y = float(m[0]) + self.dx, float(m[1]) + self.dy
+        c = int(np.clip(x // 8, 0, self.n - 1))
+        r = int(np.clip((L - y) // 8, 0, self.n - 1))
+        return float(self.ang[r, c])
+
+
+def arm_tracer(inp, seed, knob, cfg="C1", field="organic", amp=45.0, scale=250.0, terrain_w=0.0, **prm):
+    """M15 tensor-field tracer (Chen et al. 2008-style streamlines), per 512 m window. Amendment D: the start point as
+    the first seed of its window (D1); field / amplitude / scale / terrain-field weight (D2); knob: d_sep = 78 m /
+    sqrt(knob), step fixed at 26 m, length budget 6 km x max(1, knob) per window (D3). No native grade cap (Chen 2008
+    has none; its frozen M15 default is off): the cap reaches it through the shared pass only (D1)."""
     from urbanmorph.graphs.field_tracer import trace
     from urbanmorph.graphs.style import StyleField
     from urbanmorph.graphs.tc_global import window_tiles
     from urbanmorph.graphs.tc_potentials import Potentials
     from urbanmorph.graphs.tc_sampler import SamplerConfig
-    st = dict(json.loads((ROOT / "configs" / "m15_style.json").read_text())["styles"][style])
-    cfg = SamplerConfig(**st)
+    _no_extra("tracer", prm)
+    styles = json.loads((ROOT / "configs" / "m15_style.json").read_text())["styles"]
+    base = "organic" if field == "terrain" else field
+    st = dict(styles[base])
+    if base == "organic":
+        st.update(style_amp_deg=float(amp), style_scale_m=float(scale))
+    wt = 1.0 if field == "terrain" else float(terrain_w)
+    sc = SamplerConfig(**st)
     pots = Potentials.load(ROOT / "configs" / "m13_potentials" / "TN.json")
-    gs = []
-    for j, t in enumerate(window_tiles(inp["dom"], L)):
+    js, sl = start_window(inp)
+    d_sep, budget = 78.0 / np.sqrt(knob), 6.0 * max(1.0, knob)
+    gs, hits = [], 0
+    for j, (t, (dx, dy)) in enumerate(zip(window_tiles(inp["dom"], L), offsets())):
         d = {**t, "site": f"{inp['sid']}_w{j}"}
-        g, _ = trace(d, StyleField.build(cfg, d["site"], seed), pots, np.random.default_rng([seed, j]),
-                     step=26.0 / knob, d_sep=78.0 / knob)
+        sf = StyleField.build(sc, d["site"], seed)
+        if wt > 0:
+            sf = TerrainMix(sf, wt, inp["z8"], dx, dy)
+        g, stt = trace(d, sf, pots, np.random.default_rng([seed, j]), step=26.0, d_sep=d_sep, max_km=budget,
+                       grade_cap="off", start_xy=sl if j == js else None)
+        hits += int(stt.get("budget_hit", 0))
         gs.append(g)
     N, E, C = merge(gs, offsets())
-    return N, E, np.where(C == 3, 2, C), {"style": style, "d_sep_m": 78.0 / knob}
+    return N, E, np.where(C == 3, 2, C), {"field": field, "terrain_w": wt, "d_sep_m": d_sep, "budget_km": budget,
+                                          "windows_budget_hit": hits, "start_window": js}
 
 
-def arm_learned_A0(inp, seed, knob):
+def arm_learned_A0(inp, seed, knob, cfg="C1", masked=False, lam_dead=None, temperature=0.5, **prm):
     """Unconstrained learned: the frozen M18/M19 A0 sampler (TNg_s0 backbone, terrain potentials, SMC), no routed mains,
-    no guarantee (m22_e0_diagnosis.arm_sampler "full", on this crop). Knob: not available (one setting; flagged)."""
+    no guarantee (m22_e0_diagnosis.arm_sampler on this crop). Amendment D: pedestrian class masked (E0 MaskMinor),
+    dead-end weight and displacement temperature (D2); knob: stop-logit bias -ln(knob), 0 at x1 (D3). No native cap,
+    start or built-up input (its family is unconstrained; TNg_s0's built-up channel was zero in pretraining)."""
+    import math
     import torch
     torch.set_num_threads(1)
     import m20_devlook as DL
@@ -304,21 +389,27 @@ def arm_learned_A0(inp, seed, knob):
     from urbanmorph.experiments.methods import method
     from urbanmorph.graphs.m14_sampler import net_preset
     from urbanmorph.graphs.tc_potentials import Potentials
+    _no_extra("learned_A0", prm)
     pots = Potentials.load(ROOT / "configs" / "m13_potentials" / "TN.json")
     m = method(DL.METHOD)
     model, names, norm, _ = load_backbone(DL.BB, "cpu")
-    over = {**DL.a0_params("none"), **E0.ARM_OVER["full"]}
-    cfg = net_preset(m.preset, **{**m.overrides, **over})
-    S_ = type("S_", (DL.RoundLog, Arm, AnchoredGlobalNet), {})
-    sm = S_(model, {**inp["dom"], "site": f"{inp['site'].cfg['id']}_{DL.METHOD}"}, L, names, norm, pots, cfg)
+    over = {**DL.a0_params("none"), **E0.ARM_OVER["full"], "temperature": float(temperature),
+            "stop_bias": -math.log(knob)}
+    if lam_dead is not None:
+        over["lam_dead"] = float(lam_dead)
+    scfg = net_preset(m.preset, **{**m.overrides, **over})
+    bases = (DL.RoundLog,) + ((E0.MaskMinor,) if masked else ()) + (Arm, AnchoredGlobalNet)
+    S_ = type("S_", bases, {})
+    sm = S_(model, {**inp["dom"], "site": f"{inp['site'].cfg['id']}_{DL.METHOD}"}, L, names, norm, pots, scfg)
     sm.anchor = None
     sm._arm_init("A0", seed)
     sm.voc_log = None
     gs = sm.run(seed)
     gj = graph_to_json(gs[0])
     N = np.asarray(gj["nodes"], float).reshape(-1, 2)
-    return N, np.asarray(gj["edges"], int).reshape(-1, 2), np.asarray(gj["cls"], int), {"backbone": DL.BB,
-                                                                                        "method": DL.METHOD}
+    return N, np.asarray(gj["edges"], int).reshape(-1, 2), np.asarray(gj["cls"], int), {
+        "backbone": DL.BB, "method": DL.METHOD, "masked": bool(masked), "lam_dead": over["lam_dead"],
+        "temperature": float(temperature), "stop_bias": over["stop_bias"]}
 
 
 class CropSite:
@@ -357,36 +448,111 @@ def ref_km_per_km2():
     return float(d.groupby("town").real_km_per_km2.first().median())
 
 
-def arm_lcp(inp, seed, knob):
-    """leastcostpath (R, GPL-3), M18 external arm: wheeled-transport slope cost (critical 12 %, max 20 %), 16 neighbours,
-    water barrier, routed between farthest-point anchors on gentle land, all ordered pairs, merged (M18 rule). Knob:
-    number of anchors = round(12 x knob)."""
+def on_site_grid(site, grid8):
+    """An 8 m crop grid (row 0 north, [0, L]^2) sampled at the site's 4 m domain cells (nearest; 0 outside the crop)."""
+    X, Y = site.xy_grid()
+    n8 = grid8.shape[0]
+    c, r = np.floor(X / 8).astype(int), np.floor((L - Y) / 8).astype(int)
+    inside = (c >= 0) & (c < n8) & (r >= 0) & (r < n8)
+    out = np.zeros(X.shape)
+    out[inside] = grid8[r[inside], c[inside]]
+    return out
+
+
+def built_anchors(inp, site, big, mask, k):
+    """Amendment D1: the start point, then farthest-point sampling over the top quarter of the land cells inside the
+    limits ranked by GHSL built-up share (ties by cell order)."""
+    b = on_site_grid(site, inp["dens0"])
+    land = mask & (big["water"] == 0)
+    X, Y = site.xy_grid()
+    P, bv = np.c_[X[land], Y[land]], b[land]
+    top = np.argsort(-bv, kind="stable")[: max(1, int(np.ceil(0.25 * len(bv))))]
+    P = P[top]
+    idx_pts = [np.asarray(inp["start"], float)]
+    d = np.hypot(*(P - idx_pts[0]).T)
+    for _ in range(k - 1):
+        j = int(np.argmax(d))
+        idx_pts.append(P[j])
+        d = np.minimum(d, np.hypot(*(P - P[j]).T))
+    return np.vstack(idx_pts), float(bv[top].min()) if len(top) else 0.0
+
+
+def anchor_pairs(kind):
+    """Ordered anchor pairs (ids 1..k) for the R step: Delaunay or relative-neighbourhood edges, both directions."""
+    def fn(A):
+        from scipy.spatial import Delaunay
+        k = len(A)
+        if k < 3:
+            und = [(0, 1)] if k == 2 else []
+        else:
+            tri = Delaunay(A)
+            und = sorted({tuple(sorted((s_[i], s_[j]))) for s_ in tri.simplices for i, j in ((0, 1), (1, 2), (0, 2))})
+            if kind == "rng":
+                keep = []
+                for a, b in und:
+                    dab = np.hypot(*(A[a] - A[b]))
+                    m = np.maximum(np.hypot(*(A - A[a]).T), np.hypot(*(A - A[b]).T))
+                    m[[a, b]] = np.inf
+                    if (m >= dab).all():
+                        keep.append((a, b))
+                und = keep
+        return [(a + 1, b + 1) for a, b in und] + [(b + 1, a + 1) for a, b in und]
+    return fn
+
+
+def arm_lcp(inp, seed, knob, cfg="C1", cost="wheeled transport", crit=12, nb=16, pairs="all", snap=8.0, **prm):
+    """leastcostpath (R, GPL-3), M18 external arm, routed between anchors and merged (M18 rule). Amendment D: max slope
+    = the Task A cap (12 %); anchors = the start point + farthest-point sampling over the top quarter of land cells by
+    GHSL built-up share (D1); cost function, critical slope, neighbours, anchor pairing (all ordered pairs / Delaunay /
+    relative neighbourhood) and merge snap (D2). Knob: number of anchors = round(12 x knob) (D3)."""
     import m18_external as X
-    site = CropSite(inp, f"lcp/{inp['sid']}__s{seed}__k{knob:g}")
+    _no_extra("lcp", prm)
+    site = CropSite(inp, f"lcp/{inp['sid']}__s{seed}__k{knob:g}__{cfg}")
     k = max(2, int(round(X.LCP["anchors_k"] * knob)))
-    base = X.lcp_anchors
-    X.lcp_anchors = lambda site_, big, mask, seed_, k_=k: base(site_, big, mask, seed_, k_)
+    saved = (X.lcp_anchors, dict(X.LCP))
+    X.lcp_anchors = lambda site_, big, mask, seed_, k_=k: built_anchors(inp, site_, big, mask, k_)
+    X.LCP.update(cost_function=cost, crit_slope_pct=crit, max_slope_pct=int(round(CAP * 100)), neighbours=int(nb),
+                 snap_m=float(snap), pairs_fn=None if pairs == "all" else anchor_pairs(pairs))
     try:
         g, st = X.run_lcp(site, seed)
     finally:
-        X.lcp_anchors = base
+        X.lcp_anchors = saved[0]
+        X.LCP.clear(); X.LCP.update(saved[1])
     C = np.full(len(g.edges), 2)
-    return np.asarray(g.nodes, float), np.asarray(g.edges, int), C, {**st, "anchors_k": k}
+    st = {k_: v for k_, v in st.items() if k_ != "anchor_slope_threshold"}
+    return np.asarray(g.nodes, float), np.asarray(g.edges, int), C, {**st, "anchors_k": k, "pairs": pairs}
 
 
-def arm_citygen(inp, seed, knob):
+def arm_citygen(inp, seed, knob, cfg="C1", fwd=15.0, branch=0.4, hw_branch=0.05, snap=50.0, rotate=90.0, **prm):
     """citygen (t-mw, MIT) with Parish & Mueller 2001 local constraints (M18 external arm): highways class 1, streets
-    class 2; start = the crop centre of the legal land; stop at target length. Knob: target km / km2 = knob x the
-    tuning towns' median real density."""
+    class 2; stop at target length. Amendment D: population map = GHSL built-up share / its crop 95th percentile
+    (clipped to 1), axiom at the start point, max grade = the Task A cap (D1); forward / branch angle limits, branch
+    probabilities, snap distance (units) and rotate limit (D2). Knob: target km / km2 = knob x the tuning towns'
+    median real density, segment limit 2000 x max(1, knob) (D3)."""
     import m18_external as X
-    site = CropSite(inp, f"citygen/{inp['sid']}__s{seed}__k{knob:g}")
-    base = X.internal_median_density
+    _no_extra("citygen", prm)
+    site = CropSite(inp, f"citygen/{inp['sid']}__s{seed}__k{knob:g}__{cfg}")
+    b = on_site_grid(site, inp["dens0"])
+    land8 = ~inp["w8"]
+    p95 = float(np.percentile(inp["dens0"][land8], 95)) if land8.any() else 0.0
+    scale = p95 if p95 > 0 else float(inp["dens0"].max() or 1.0)
+    pop = np.clip(b / scale, 0, 1).astype("<f4")
+    pop_f = site.data / "population.f32"
+    pop.tofile(pop_f)
+    saved = (X.internal_median_density, dict(X.CG))
     X.internal_median_density = lambda site_: knob * ref_km_per_km2()
+    X.CG.update(max_grade=CAP, rotate_max_deg=float(rotate), segment_budget=int(round(2000 * max(1.0, knob))),
+                extra={"population_path": str(pop_f), "centroid_m": [float(v) for v in inp["start"]],
+                       "overrides": {"DEFAULT_BRANCH_PROBABILITY": float(branch),
+                                     "HIGHWAY_BRANCH_PROBABILITY": float(hw_branch),
+                                     "ROAD_SNAP_DISTANCE": float(snap), "forward_angle_dev": float(fwd)}})
     try:
         g, st = X.run_citygen(site, seed)
     finally:
-        X.internal_median_density = base
-    return np.asarray(g.nodes, float), np.asarray(g.edges, int), np.asarray(g.edge_class, int), st
+        X.internal_median_density = saved[0]
+        X.CG.clear(); X.CG.update(saved[1])
+    return np.asarray(g.nodes, float), np.asarray(g.edges, int), np.asarray(g.edge_class, int), {
+        **st, "population_p95_built_share": p95}
 
 
 ARMS = {"galin_P": arm_galin_P, "tracer": arm_tracer, "learned_A0": arm_learned_A0, "lcp": arm_lcp,
@@ -419,10 +585,11 @@ def tuning_towns():
     return [l.strip() for l in TUNING.read_text().splitlines() if l.strip() and not l.startswith("#")]
 
 
-def run(arm, sid, seed, knob):
-    f = result_file(arm, sid, seed, knob)
+def run(arm, sid, seed, knob, cfg="C1"):
+    f = result_file(arm, sid, seed, knob, cfg)
+    prm = grid_params(arm, cfg)
     if f.exists():
-        print(arm, sid, seed, knob, "cached")
+        print(arm, sid, seed, knob, cfg, "cached")
         return 0
     t0 = time.time()
     inp = inputs(sid)
@@ -438,26 +605,32 @@ def run(arm, sid, seed, knob):
                         "connect_to": e3["connect_to_requested"], "model": e3["model"], "model_md5": e3["model_md5"]},
                "gen_seconds": e3["seconds"]}
     else:
-        N, E, C, info = ARMS[arm](inp, seed, knob)
+        N, E, C, info = ARMS[arm](inp, seed, knob, cfg=cfg, **prm)
         t1 = time.time()
+        # class-less output gets the B2 class rule right after generation (amendment D9), so every arm enters the shared
+        # pass the same way: its main roads fixed where connected and under the cap, everything else local
         Cn = C if NATIVE_CLASSES[arm] else class_rule(N, E, C)
         native = score(N, E, Cn, inp, int(np.isin(Cn, (0, 1)).sum()))
-        Np, Ep, Cp, prep = shared_pass(N, E, C if NATIVE_CLASSES[arm] else np.full(len(E), 2), inp)
-        Cp2 = Cp if NATIVE_CLASSES[arm] else class_rule(Np, Ep, Cp)
-        shared = score(Np, Ep, Cp2, inp, prep["given_mains"])
+        Np, Ep, Cp, prep = shared_pass(N, E, Cn, inp)
+        shared = score(Np, Ep, Cp, inp, prep["given_mains"])
         shared["pass_report"] = prep
         rec = {"native": native, "shared": shared, "native_label": "arm output as generated", "info": info,
                "gen_seconds": t1 - t0}
-    rec.update({"arm": arm, "town": sid, "seed": seed, "knob": knob, "task": "A", "max_drive_grade": CAP,
+    rec.update({"arm": arm, "town": sid, "seed": seed, "knob": knob, "cfg": cfg, "params": prm, "task": "A",
+                "max_drive_grade": CAP, "versions": versions(),
                 "start": inp["start"].tolist(), "crop_origin": [inp["ox"], inp["oy"]], "real": inp["rm"],
                 "class_rule_main_share": None if NATIVE_CLASSES.get(arm, True) else main_share(),
                 "code_md5": {p: md5(p) for p in ("scripts/m22_h2h.py", "scripts/m22_e3.py", "scripts/m22_hier.py",
-                                                 "src/urbanmorph/graphs/main_roads.py")},
+                                                 "src/urbanmorph/graphs/main_roads.py", "scripts/m22_vectorise_check.py",
+                                                 "scripts/m18_external.py", "scripts/m18_ext_leastcostpath.R",
+                                                 "src/urbanmorph/graphs/procedural_terrain.py",
+                                                 "src/urbanmorph/graphs/field_tracer.py", "configs/m22_h2h_grids.json")
+                             if (ROOT / p).exists()},
                 "seconds": time.time() - t0, "host": platform.node(),
                 "utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
     put_jgz(f, rec)
     s, n = rec["shared"], rec["native"]
-    print(f"{arm} {sid} s{seed} k{knob:g}: {rec['seconds']:.0f} s; composite native {n['composite']:.3f} / shared "
+    print(f"{arm} {sid} s{seed} k{knob:g} {cfg}: {rec['seconds']:.0f} s; composite native {n['composite']:.3f} / shared "
           f"{s['composite']:.3f}; junctions/km2 {s['gen'].get('junctions_per_km2', 0):.0f} (real "
           f"{inp['rm']['junctions_per_km2']:.0f}); over cap native {n['controls']['drivable_edges_over_cap']} / shared "
           f"{s['controls']['drivable_edges_over_cap']}; pieces {n['controls']['drivable_pieces']} / "
@@ -468,7 +641,7 @@ def run(arm, sid, seed, knob):
 def main():
     a = sys.argv[1:]
     if a[0] == "run":
-        return run(a[1], a[2], int(a[3]), float(a[4]))
+        return run(a[1], a[2], int(a[3]), float(a[4]), a[5] if len(a) > 5 else "C1")
     if a[0] == "smoke":
         sid = a[1] if len(a) > 1 else "DUC_1539"
         for arm in ["galin_P", "tracer", "learned_A0", "ours"]:

@@ -10,8 +10,8 @@ What is run (docs/M22_LOG.md, "Gu 2024 reproduction: protocol", fixed before any
   * metrics as their assess.py: generated and real images binarised at > 127, pixel F1 and IoU per test image, averaged.
 Configurations: model5 (9 land-use + DEM + slope + intersections; leaks the target's junctions, oracle only), model4
 (9 land-use + DEM + slope), model4_ours (built area + water + DEM + slope: the land-use reduction our Task A arm needs).
-Differences from their script, declared: images are read with PIL in sorted file-name order and every layer is checked
-to hold the same names (their loader pairs layers by index); data loading in the main process; seed 0 (they set none).
+Differences from their script, declared: images are read with PIL and paired by tile number, every layer checked to
+hold the same tiles (their loader pairs layers by index); data loading in the main process; seed 0 (they set none).
 
     CUDA_VISIBLE_DEVICES=0 python scripts/m22_gu_repro.py train model4
     CUDA_VISIBLE_DEVICES=0 python scripts/m22_gu_repro.py test model4
@@ -42,19 +42,30 @@ PAPER = {"model5": {"F1": 0.7462, "IoU": 0.6153, "FID": 34.79}, "model4": {"F1":
 T, BATCH, EPOCHS, LR, SEED, CITY = 1000, 32, 50, 1e-3, 0, "chicago"
 
 
+def tiles(layer: str, split: str) -> dict:
+    """tile number -> file of one layer. File names carry their own layer label (chicago_<label>_<n>.png; the land-use
+    folders landuse0..8 hold ESRI class labels 0, 1, 3, 4, 6, 7, 8, 9, 10), so layers are paired by the tile number."""
+    out = {}
+    for p in (GU_DATA / CITY / layer / split).glob("*.png"):
+        out[int(p.stem.rsplit("_", 1)[1])] = p
+    return out
+
+
 def names(layer: str, split: str) -> list:
-    return sorted(p.name for p in (GU_DATA / CITY / layer / split).glob("*.png"))
+    return sorted(tiles(layer, split))
 
 
 def load(layers: list, split: str):
-    """uint8 arrays: road (n, 1, 128, 128), context (n, c, 128, 128); every layer must hold the same file names."""
+    """uint8 arrays: road (n, 1, 128, 128), context (n, c, 128, 128), in tile-number order; every layer must hold the
+    same tile numbers."""
     from PIL import Image
     ref = names("road", split)
     assert ref, f"no road tiles for {CITY}/{split}"
     for l in layers:
         assert names(l, split) == ref, f"layer {l} ({split}) does not match the road tiles"
     def stack(layer):
-        return np.stack([np.asarray(Image.open(GU_DATA / CITY / layer / split / n).convert("L")) for n in ref])[:, None]
+        f = tiles(layer, split)
+        return np.stack([np.asarray(Image.open(f[n]).convert("L")) for n in ref])[:, None]
     return ref, stack("road"), np.concatenate([stack(l) for l in layers], 1)
 
 

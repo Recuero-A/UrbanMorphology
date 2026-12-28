@@ -23,21 +23,75 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts")]
-OUT = ROOT / "outputs" / "m22" / "h2h" / "vectorise_check"
+OUT = Path(os.environ.get("VEC_OUT", ROOT / "outputs" / "m22" / "h2h" / "vectorise_check"))
+EXACT = os.environ.get("VEC_EXACT", "0") == "1"   # amendment D5 re-run: the comparison's junction-graph class rule
 GRID = {"close_px": (0, 1, 2), "spur_m": (0.0, 15.0, 30.0), "dp_m": (2.0, 4.0, 8.0)}
 DEGR = ("clean", "breaks", "blur", "speckle")
 L, RES = 2048.0, 8.0
 
 
-def class_rule(N, E, main_share):
+def junction_segments(E, n_nodes):
+    """Group edges into street segments between junctions / ends: chains through degree-2 nodes. Returns seg[k] =
+    segment id of edge k and the segment end nodes (a, b); a pure cycle gets a == b."""
+    E = np.asarray(E, int).reshape(-1, 2)
+    deg = np.bincount(E.ravel(), minlength=n_nodes)
+    inc = [[] for _ in range(n_nodes)]
+    for k, (a, b) in enumerate(E):
+        inc[a].append(k); inc[b].append(k)
+    seg, ends = np.full(len(E), -1), []
+    for k0 in range(len(E)):
+        if seg[k0] >= 0:
+            continue
+        sid, tips = len(ends), []
+        seg[k0] = sid
+        for start in E[k0]:                               # walk both ways from edge k0 through degree-2 nodes
+            v, prev = int(start), k0
+            while deg[v] == 2:
+                nxt = [k for k in inc[v] if k != prev]
+                if not nxt or seg[nxt[0]] >= 0:
+                    break
+                prev = nxt[0]
+                seg[prev] = sid
+                a, b = E[prev]
+                v = int(b if a == v else a)
+            tips.append(v)
+        ends.append((tips[0], tips[1]))
+    return seg, ends
+
+
+def class_rule(N, E, main_share, exact=False):
     """Edge classes: 1 (main) for the edges of highest length-weighted betweenness until their length share reaches
-    main_share, else 2."""
+    main_share, else 2.
+    ``exact`` (head-to-head runner, protocol amendment D5): betweenness on the junction graph of the given (drivable)
+    edges: chains through degree-2 nodes are one segment of summed length; lengths in whole decimetres; a MultiGraph,
+    so parallel segments between the same two junctions are kept (networkx gives the flow to the shortest ones, split
+    equally on a tie); self-loop segments and pure cycles score 0; scores rounded to 1e-12. Segments are taken in
+    decreasing score (ties: lower segment id) and added whole until the cumulative length share first reaches
+    main_share (the last one may overshoot by at most one segment).
+    Plain mode (the vectoriser check before amendment D): per-edge betweenness with float lengths."""
     import networkx as nx
     N, E = np.asarray(N, float), np.asarray(E, int).reshape(-1, 2)
     C = np.full(len(E), 2)
     if not len(E):
         return C
     ln = np.hypot(*(N[E[:, 0]] - N[E[:, 1]]).T)
+    if exact:
+        seg, ends = junction_segments(E, len(N))
+        sl = np.bincount(seg, weights=ln, minlength=len(ends))
+        G = nx.MultiGraph()
+        for sid, (a, b) in enumerate(ends):
+            if a != b:
+                G.add_edge(int(a), int(b), key=sid, w=int(round(sl[sid] * 10)))
+        ss = np.zeros(len(ends))
+        if G.number_of_edges():
+            for e, v in nx.edge_betweenness_centrality(G, weight="w", normalized=True).items():
+                ss[e[2]] = v
+        ss = np.round(ss, 12)
+        order = np.lexsort((np.arange(len(ends)), -ss))
+        cum = np.cumsum(sl[order]) / ln.sum()
+        main = order[: int(np.searchsorted(cum, main_share)) + 1]
+        C[np.isin(seg, main)] = 1
+        return C
     G = nx.Graph()
     for k, (a, b) in enumerate(E):
         G.add_edge(int(a), int(b), w=float(ln[k]), k=k)
@@ -78,7 +132,7 @@ def main():
     from m22_road_classes import Field
     from urbanmorph.graphs.vectorise import rasterise, vectorise
     towns = [l.strip() for l in (ROOT / "configs" / "m22_h2h_tuning_towns.txt").read_text().splitlines()
-             if l.strip() and not l.startswith("#") and l.strip() != "kaist_gungdong"]
+             if l.strip() and not l.startswith("#") and l.strip() != "kaist_gungdong"][:5]   # the 5 drawn first (D7)
     data = {}
     for sid in towns:
         real, _, _, (ox, oy) = H.crop_inputs(sid)
@@ -105,7 +159,7 @@ def main():
             src = degrade(img, kind, np.random.default_rng([int(hashlib.sha256(sid.encode()).hexdigest()[:8], 16), DEGR.index(kind)]))
             for cp, sp, dp in itertools.product(*GRID.values()):
                 Nv, Ev = vectorise(src, RES, threshold=0.5, close_px=cp, spur_m=sp, dp_m=dp)
-                Cv = class_rule(Nv, Ev, main_share)
+                Cv = class_rule(Nv, Ev, main_share, exact=EXACT)
                 gm, gg = meas(Nv + [d["ox"], d["oy"]], Ev, Cv, d)
                 rows.append({"town": sid, "degradation": kind, "close_px": cp, "spur_m": sp, "dp_m": dp,
                              "composite_err": FS.composite(gm, real_m),
@@ -122,7 +176,7 @@ def main():
     agg = agg.sort_values(["composite_err", "close_px", "spur_m", "dp_m"])
     best = agg.iloc[0].to_dict()
     by_deg = R.merge(agg.iloc[:1][key], on=key).groupby("degradation")[["composite_err", "km_err", "junction_err"]].mean()
-    res = {"towns": towns, "main_share_rule": main_share, "chosen": {k: best[k] for k in key},
+    res = {"towns": towns, "class_rule": "junction graph (amendment D5)" if EXACT else "per edge", "main_share_rule": main_share, "chosen": {k: best[k] for k in key},
            "chosen_mean_errors": {k: best[k] for k in ("composite_err", "km_err", "junction_err")},
            "chosen_by_degradation": by_deg.round(4).to_dict(orient="index"),
            "top5": agg.head(5).round(4).to_dict(orient="records")}

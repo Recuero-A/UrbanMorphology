@@ -41,6 +41,26 @@ interface Params {
     segment_budget: number;
     max_proposals: number;
     axiom_dir_step_deg: number;
+    // M22 head-to-head amendment D (optional; absent = the M18 behaviour, unchanged):
+    population_path?: string; // float32 n * n, row-major, in [0, 1]: GHSL built-up share / its crop p95, clipped
+    overrides?: {
+        DEFAULT_BRANCH_PROBABILITY?: number;
+        HIGHWAY_BRANCH_PROBABILITY?: number;
+        ROAD_SNAP_DISTANCE?: number;
+        forward_angle_dev?: number; // degrees (upstream 15)
+        branch_angle_dev?: number; // degrees (upstream 3)
+    };
+}
+
+// upstream config.ts's non-linear random angle (MIT, t-mw/citygen), re-created here so its limit can be set; it draws
+// from the same seeded global Math.random as upstream
+function randomAngle(limit: number) {
+    const nonUniformNorm = Math.pow(Math.abs(limit), 3);
+    let val = 0;
+    while (val === 0 || Math.random() < Math.pow(Math.abs(val), 3) / nonUniformNorm) {
+        val = Math.random() * (2 * limit) - limit;
+    }
+    return val;
 }
 
 const seed = Number(arg("--seed") ?? "1");
@@ -180,6 +200,33 @@ function findAxiom(): { start: Point; dir: number; offset_m: number } | null {
         }
     }
     return null;
+}
+
+const O = P.overrides ?? {};
+const mg = config.mapGeneration as Record<string, unknown>;
+for (const k of ["DEFAULT_BRANCH_PROBABILITY", "HIGHWAY_BRANCH_PROBABILITY", "ROAD_SNAP_DISTANCE"] as const) {
+    if (O[k] != null) {
+        mg[k] = O[k];
+    }
+}
+if (O.forward_angle_dev != null) {
+    const lim = O.forward_angle_dev;
+    mg.RANDOM_STRAIGHT_ANGLE = () => randomAngle(lim);
+}
+if (O.branch_angle_dev != null) {
+    const lim = O.branch_angle_dev;
+    mg.RANDOM_BRANCH_ANGLE = () => randomAngle(lim);
+}
+if (P.population_path != null) {
+    // P&M's population map = the town's GHSL built-up share (nearest 4 m cell; 0 outside the grid)
+    const pop = new Float32Array(readFileSync(P.population_path).buffer.slice(0));
+    const hm = populationHeatmap as { populationAt: (x: number, y: number) => number };
+    hm.populationAt = (x: number, y: number) => {
+        const m = toM({ x, y });
+        const c = Math.floor((m.x + margin) / res);
+        const r = Math.floor((L + margin - m.y) / res);
+        return r >= 0 && r < n && c >= 0 && c < n ? pop[r * n + c] : 0;
+    };
 }
 
 const t0 = Date.now();

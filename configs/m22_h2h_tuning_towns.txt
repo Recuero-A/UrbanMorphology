@@ -1,8 +1,10 @@
-# M22 head-to-head tuning set (docs/M22_HEAD2HEAD_PROTOCOL.md §3): the KAIST / Gung-dong dev site plus the 5
-# training towns (E2 folds 1-4) with the smallest sha256(id). Drawn 28 Dec 2026, before any tuning.
-kaist_gungdong
+# M22 head-to-head tuning set (docs/M22_HEAD2HEAD_PROTOCOL.md §3 as amended by §12 D7): the 6 training towns (E2
+# folds 1-4) with the smallest sha256(id). The first 5 were drawn 28 Dec 2026 with the KAIST / Gung-dong site; D7
+# (28 Dec, before any tuning) replaced KAIST with the 6th town by the same rule (DUC_1397). The vectoriser check
+# (and its 9.77 km/km2 and main share 0.198) uses the first 5.
 DUC_1539
 DUC_2524
 DUC_2328
 UC_4340
 DUC_7831
+DUC_1397

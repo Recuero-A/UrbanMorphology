@@ -206,3 +206,96 @@ from towns that passed every rule of the training-town walk but were refused bec
 training towns: new towns from the training regions, not a spatially independent test. No generator was run on them
 before the final run; real-street summaries existed for 52 of the 74 candidates and were not used in any method choice."
 
+
+## 12. Amendment D: Task A baseline inputs, tuning grids, density knobs and tuning procedure (28 Dec 2026; reviewed; committed before any tuning run)
+
+Reason: a code reading of the Task A baselines before any tuning found that the least-cost-path and citygen arms did not
+receive the built-up input §2 describes, that the tracer had no terrain-aligned field although §2 says so, and that some
+density knobs could not reach dense towns. A methods review (docs/M22_LOG.md, 28 Dec) blocked the first draft on six
+points; this text answers them. It replaces the corresponding parts of §2, §3, §4.4 and §4.5 for Task A.
+
+**D1. Inputs.** One rule for every arm: an arm uses an input natively only where its published design has a mechanism
+for it; otherwise the input reaches it only through the shared pass (which uses terrain, water, the cap, the start point
+and the crop, not built-up share).
+* *Maximum drive grade 12 %:* Galin-style P (a hard limit on every grid step, separate from its slope-cost scale);
+  least-cost paths (`max_slope` 12 %); citygen P&M (the adapter's local-constraint grade limit = 0.12). The tracer
+  (Chen 2008 has no slope limit; its frozen M15 default is off) and A0 (unconstrained by definition, §2) get it through
+  the pass only.
+* *Start point:* Galin P (a forced seed of its window), least-cost paths (the first anchor), citygen (the axiom search
+  starts at it), tracer (the first streamline seed of its window). A0: through the pass only.
+* *Built-up share (GHSL):* citygen (P&M's population map = built-up share / its 95th percentile in the crop, clipped
+  to 1) and least-cost paths (§2 "built-up anchors": after the start point, farthest-point sampling over the top quarter
+  of the land cells inside the crop ranked by built-up share). Galin P and the tracer have no density map in their
+  published designs; A0's TNg_s0 has a built-up channel that was zero throughout pretraining, so it cannot use it.
+  These three arms therefore have no built-up input (disclosed). Ours and the retrained raster arm (B2) use it.
+* *Terrain:* the tracer gains a terrain-aligned cross field (major direction along the contour of the 8 m terrain
+  smoothed with σ = 64 m) as a field option (D2).
+
+**D2. Grids** (`configs/m22_h2h_grids.json`; 12 configurations per arm; C1 = the published / upstream default with the
+D1 inputs; later configurations list only what differs from C1):
+* Galin P (M12 Baseline P: slope-cost weight α 4, cost scale gmax 0.164, Gabriel layout, detour ≤ 1.8, 2 Chaikin
+  passes): C2 α 1; C3 α 16; C4 gmax 0.12; C5 gmax 0.12 + α 16; C6 relative-neighbourhood layout; C7 RNG + α 16;
+  C8 detour 2.5; C9 detour 2.5 + α 16; C10 no Chaikin; C11 4 Chaikin passes; C12 RNG + detour 2.5.
+* Tracer (M15 frozen organic field: amplitude 45°, scale 250 m, d_sep 78 m, step 26 m): C2 amplitude 20°; C3 70°;
+  C4 scale 125 m; C5 500 m; C6 grid field; C7 radial field; C8 terrain field; C9 terrain 0.5 + organic 0.5;
+  C10 terrain 0.5 + grid 0.5; C11 terrain 0.75 + organic 0.25; C12 terrain 0.5 + radial 0.5.
+* Least-cost paths (§2 / M18: wheeled-transport cost, critical slope 12 %, 16 neighbours, all ordered anchor pairs,
+  merge snap 8 m): C2 Tobler cost (the package default); C3 critical 8 %; C4 critical 16 %; C5 Delaunay pairs;
+  C6 relative-neighbourhood pairs; C7 8 neighbours; C8 32 neighbours; C9 critical 8 % + 32 neighbours; C10 Tobler +
+  32 neighbours; C11 Delaunay + 32 neighbours; C12 snap 16 m.
+* citygen P&M (upstream config.ts: forward angle limit 15°, branch probability 0.4, highway branch probability 0.05,
+  snap 50 units; M18 adapter values: rotate limit 90°, prune fraction 0.5): C2 forward 5°; C3 forward 30°; C4 branch
+  0.2; C5 branch 0.7; C6 snap 100 units; C7 rotate 30°; C8 highway branch 0.15; C9 forward 30° + branch 0.7;
+  C10 forward 5° + branch 0.2; C11 forward 5° + branch 0.7 + snap 100; C12 forward 30° + branch 0.2.
+* A0 (E0 "full": dead-end weight 0.644, displacement temperature 0.5): C2 dead-end 0.32; C3 0; C4 pedestrian class
+  masked; C5 masked + 0.32; C6 masked + 0; C7–C12 = C1–C6 at temperature 0.7 (these options can only help A0).
+Deferred, each declared before its own tuning: rule infill, Emilien-style hierarchy, Gu 2024 (B2), NTG-style and the
+Task B arms.
+
+**D3. Density knob** (×0.5 / 0.75 / 1 / 1.5 / 2, §4.4): Galin P seed density × knob; tracer d_sep = 78 m / √knob with
+the step fixed at 26 m and a per-window length budget of 6 km × max(1, knob); least-cost paths round(12 × knob)
+anchors; citygen target km / km² = knob × 9.77 with its segment limit 2000 × max(1, knob); A0 stop-logit bias
+−ln(knob) (0 at ×1). **Bracketing check:** the selected configuration's sweep on the tuning towns must span the real
+junctions / km² range of the folds 1–4 towns (10th to 90th percentile); if it does not, the arm's mapping is widened
+once (knob² in place of knob) and frozen, logged before any development town. Towns still outside stay in, flagged
+(§4.4). Ours is frozen and never widened (its 5 settings are reported on the tuning towns for the bracketing report
+only, never compared there: they are TNgL training towns).
+
+**D4. Tuning procedure** (§4.5, two stages). Stage 1: the 12 configurations at ×1, seed 1, on the 6 tuning towns.
+Stage 2: the 3 with the lowest mean "+ shared pass" composite run the other 4 knob settings; per town the composite is
+interpolated at the town's real junctions / km² between the bracketing settings (nearest setting when not bracketed;
+M20 D4b); the lowest mean wins (ties: lower configuration index). The winner's sweep is the D3 bracketing check. C1 is
+also run with seed 2 on the 6 towns to show the seed spread beside the selection margins. Native composites and
+per-town values are reported. Tuning run times are not §4.8 costs.
+
+**D5. Class rule** (B2 item 7, definition clarified): betweenness on the junction graph of the drivable edges (chains
+through degree-2 nodes merged into one segment of summed length; a MultiGraph, parallel segments kept, the flow on the
+shortest ones, split equally on a tie; self-loops and pure cycles score 0), lengths in whole decimetres, scores rounded
+to 1e-12; segments taken in decreasing score (ties: lower segment id) and added whole until the main share is first
+reached (overshoot ≤ one segment). Reasons: per-edge betweenness counts degree-2 vertices as path ends, so the
+drawing step of an arm (least-cost paths ~6 m, tracer 26 m) changed which streets became mains; and the per-edge
+computation took most of a 19-minute run. The vectoriser check is re-run with this rule on its 5 towns before any
+raster arm is tuned; if its chosen setting changes, the new one is adopted; the 9.77 km / km² reference and the 0.198
+main share (real networks) are unchanged.
+
+**D6. Failures, records, environment.** A run that crashes or exceeds its time limit (2 h; A0 4 h) is retried once with
+the same seed; a second failure, or a pass output with no drivable edge, is a failed run. Tuning: a configuration with
+a failed run on any tuning town is ineligible; a town where every configuration failed is dropped from that arm's
+selection; if none is eligible, C1 is used, flagged. Evaluation: a failed run is replaced by the arm's nearest
+successful knob setting on that town (as §4.4); if none succeeded, the town is dropped from that arm's contrast and
+reported (never scored as a win for ours). Every record holds the configuration, its parameters, package versions and
+the checksums of every arm file; also tracer budget hits, citygen stop reason and population share, least-cost-path
+anchors entered. The server environment is recorded at the first tuning run (`m22_h2h_tune.py manifest`); any change
+before the confirmation run is an amendment.
+
+**D7. Tuning set:** the 6 folds 1–4 towns with the smallest sha256(id) (the 5 committed + DUC_1397); the KAIST /
+Gung-dong site is dropped: a 3,072 m site-config domain whose arterial connect points feed real streets (against Task
+A's no-real-streets rule), dense and unlike the evaluation towns.
+
+**D8. Order:** no development-town run of any arm until every Task A arm is frozen.
+
+**D9. Classes before the pass:** class-less output gets the D5 class rule right after generation (B2: "after
+vectorising"), so every arm enters the shared pass the same way: its main roads fixed where connected and under the
+cap, the rest local. (Before, class-less arms entered with no mains, and the pass then anchors the whole network on the
+single piece nearest the start point — the E3 rule for a town without mains — which removed 99.6 % of the tracer's
+streets in a smoke run when its first streamline started on a steep slope.)

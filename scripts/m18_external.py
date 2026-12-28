@@ -190,10 +190,16 @@ def run_lcp(site, seed: int):
     A, med = lcp_anchors(site, big, mask, seed)
     pd.DataFrame({"id": np.arange(1, len(A) + 1), "x": A[:, 0] + site.x0, "y": A[:, 1] + site.y0}).to_csv(
         wd / "anchors.csv", index=False)
+    extra = []                                               # M22 amendment D: optional anchor pairing (default all)
+    if LCP.get("pairs_fn") is not None:
+        pd.DataFrame(LCP["pairs_fn"](A), columns=["origin", "destination"]).to_csv(wd / "pairs.csv", index=False)
+        extra = [str(wd / "pairs.csv")]
     t0 = time.time()
+    ms = LCP["max_slope_pct"]
     r = subprocess.run([RSCRIPT, str(R_SCRIPT), str(wd / "dem.tif"), str(wd / "water.tif"), str(wd / "anchors.csv"),
                         str(wd / "paths.csv"), LCP["cost_function"], str(LCP["crit_slope_pct"]),
-                        str(LCP["max_slope_pct"]), str(LCP["neighbours"])], capture_output=True, text=True)
+                        "none" if ms is None else str(ms), str(LCP["neighbours"]), *extra],
+                       capture_output=True, text=True)
     (wd / "r.log").write_text(r.stdout + "\n--- stderr\n" + r.stderr)
     if r.returncode != 0:
         raise RuntimeError(f"leastcostpath R step failed ({r.returncode}): {r.stderr[-2000:]}")
@@ -203,11 +209,12 @@ def run_lcp(site, seed: int):
     pairs = df.groupby("path")[["origin", "destination"]].first()
     raw_km = float(sum(np.hypot(*np.diff(c, axis=0).T).sum() for c in lines) / 1000)
     t1 = time.time()
-    g = lcp_merge(lines, site.L)
+    g = lcp_merge(lines, site.L, LCP["snap_m"])
     Le = np.linalg.norm(g.nodes[g.edges[:, 0]] - g.nodes[g.edges[:, 1]], axis=1) if len(g.edges) else np.zeros(0)
     log = r.stdout
     enterable = int(log.split("enterable")[1].split(";")[0]) if "enterable" in log else -1
-    stats = {"anchors": len(A), "anchors_enterable": enterable, "anchor_slope_threshold": med,
+    versions = log.split("versions:")[1].split("\n")[0].strip() if "versions:" in log else ""
+    stats = {"anchors": len(A), "anchors_enterable": enterable, "anchor_slope_threshold": med, "r_versions": versions,
              "paths": int(len(lines)), "ordered_pairs": len(A) * (len(A) - 1),
              "pairs_unordered_connected": int(len({tuple(sorted(p)) for p in pairs.itertuples(index=False)})),
              "raw_path_km": raw_km, "merged_km": float(Le.sum() / 1000), "r_seconds": r_sec,
@@ -250,7 +257,9 @@ def run_citygen(site, seed: int):
     dens = internal_median_density(site)
     params = {"n": site.n, "res": RES, "margin": MARGIN, "L": site.L, "elev_path": str(wd / "elev.f32"),
               "legal_path": str(wd / "legal.u8"), "centroid_m": [float(X[mask].mean()), float(Y[mask].mean())],
-              "target_length_m": dens * area * 1000.0, **{k: v for k, v in CG.items() if not k.startswith("class")}}
+              "target_length_m": dens * area * 1000.0,
+              **{k: v for k, v in CG.items() if not k.startswith("class") and k != "extra"}}
+    params.update(CG.get("extra", {}))                       # M22 amendment D: population map, overrides, start axiom
     (wd / "params.json").write_text(json.dumps(params, indent=1))
     out = wd / f"city_s{seed}.json"
     t0 = time.time()
