@@ -1974,3 +1974,21 @@ P10 26.3, median 71.0, P90 148.4 (`outputs/m22/h2h/tuning/folds1to4_real.csv`).
 **Bracketing sweep runs.** The pool of A0 C1 + ours was stopped (parent only) before any ours job started. The 8 A0
 runs in flight finished on the pre-fix code; the rest ran on the fixed code. A0's path is the same in both (code md5
 differs in the records).
+
+**Bracketing check, 4 arms (29 Dec; reading above; A0 waits for its C1 sweep).** Range to span: P10 26.3 – P90 148.4.
+
+| Arm (selected) | Median junctions/km² at ×0.5 → ×2 | Spans? | Folds 1–4 towns inside |
+|---|---|---|---|
+| Galin P (C9) | 21.5 → 69.4 | no (top short) | 41 % |
+| tracer (C11) | 132.2 → 337.5 | no (bottom short) | 14 % |
+| least-cost paths (C7) | 8.9 → 94.6 | no (top short) | 68 % |
+| citygen (C8) | 49.0 → 97.6 | no (both) | 46 % |
+
+* citygen does not respond to its knob in 4 of the 6 towns: the same output at every setting (48.4, 11.3 and 5.7
+  junctions/km² in three of them). Its growth stops before the target length, so widening cannot help there; the
+  stop reasons are in the records.
+* **Widened once (D3), all four.** knob² in place of knob, i.e. settings ×0.25 / 0.5625 / 1 / 2.25 / 4 through the
+  same mappings: Galin density × knob²; tracer d_sep 78 / knob, budget 6 km × max(1, knob²); least-cost paths
+  round(12 × knob²) anchors (3 … 48); citygen target knob² × 9.77 km/km², segment limit 2000 × max(1, knob²). The
+  winners' 4 non-×1 settings run now on the 6 tuning towns (96 runs). The check is then reported again and the arms are
+  frozen whatever it shows. The selection is not redone.
