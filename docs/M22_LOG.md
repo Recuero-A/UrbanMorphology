@@ -1740,3 +1740,27 @@ completeness → 72 after the 4 km separation → 72 after the 50 km separation 
 block. 19 blocks; R2:town 18, R4:town 8, R1:town 7. 8 of the 33 are in the never-read subset (sensitivity (i) is small
 and descriptive only). List sha256 (id text) **6b3cfc91c9d3eb1c144c6d19891f0952f08c0da5f129c705911fc0b3d7f90197**;
 `configs/m22_confirmation_list.json`, `configs/m22_confirmation_ids.txt`. Nothing of these towns was opened.
+
+## Gu 2024 reproduction: protocol (28 Dec 2026; written and committed before any training)
+
+B2 requires reproducing Gu et al. 2024 on its own data before the retrained arm is built. **Paper numbers** (IJGI
+13(6):203, Table 3, p. 15, Chicago; read from the published PDF today): model 5 (land use + DEM + slope + intersections)
+FID 34.79, F1 74.62 %, IoU 61.53 %; model 4 (land use + DEM + slope) FID 146.67, F1 **16.73 %**, IoU **9.22 %**;
+unconditional baseline FID 199.82, F1 18.00 %, IoU 9.98 % (in Chicago the leak-free model 4 is below the baseline on
+pixel F1, so pixel F1 says little about leak-free generation). **Split:** the released Chicago folders (spatially
+separated 80 / 20 by the paper's §4.1 procedure, p. 9). **Recipe** (paper §3–4 and released main.py): conditional DDPM,
+their U-Net (dim 128, mults 1-2-4, context concatenated at the input), T = 1000 linear betas, ε prediction with Huber
+loss (the paper's Eq. 9 says L2; the code uses Huber; the code is followed), Adam 1e-3, batch 32, 50 epochs; checkpoint
+= the epoch with the lowest mean training loss (§4.2); test = full 1,000-step ancestral sampling of every test tile;
+metrics as their assess.py (binarise at > 127, pixel F1 and IoU per tile, averaged). FID is not computed (their script
+is non-standard; it is not part of the reproduction reading). **Runner:** `scripts/m22_gu_repro.py` imports their U-Net
+and schedule from the extracted release at run time (nothing of theirs copied into the repository); declared
+differences: layers paired by sorted file name with an equality check (their loader pairs by index), in-process data
+loading, seed 0.
+**Configurations:** model5 (oracle, leaks the target's junctions; reported, never compared), model4, and
+**model4_ours** = built area + water + DEM + slope. B2 wrote "the 9 land-use classes collapsed to one channel"; the
+purpose is the cost of our input reduction, and our Task A arm gets built-up share **and** water (B2: "Gu gets the
+water channel"), so the reduced reproduction uses exactly those two land-use layers (clarified now, before training).
+**Reading** (B2): a reproduction more than 20 % relative below the paper's F1 (model 4 < 13.4 %, model 5 < 59.7 %)
+keeps the arm in, labelled "below published performance" in every table. **Compute:** lab server GPUs 0–2, one process
+each at nice 19; the all-pairs study's workers are lowered from 8 to 5 while they run, so the thread count stays ≤ 8.
