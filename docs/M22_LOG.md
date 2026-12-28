@@ -1875,3 +1875,79 @@ composite at ×1 (lower is better); top 3 go to stage 2:
   arms whose main roads are fragmented; it is left unchanged during tuning, and how often it happens is reported per
   arm in the evaluation.
 * Stage 2 (top 3 × 4 knob settings × 6 towns = 360 runs) started 28 Dec ~13:10 UTC (8 tuning workers + 8 all-pairs).
+
+## All-pairs controls study: result (29 Dec 2026)
+
+* **Runs.** 1,900 of the 1,920 generations wrote a result. 20 generations in 4 towns (DUC_4202 8, UC_9013 8, DUC_20554
+  2, DUC_56870 2) wrote nothing: the final main-road check found one main-road edge over the drive cap (8.02 % and
+  8.26 % at the 8 % cap; 16.98 % and 16.14 % at 16 %) and stopped the run, as designed (no output exceeds the cap).
+  Analysis as fixed ("only towns with all 128 runs enter"): 26 towns, 3,328 runs. The script's guard defaulted to 30
+  complete towns and was run with `--min-towns 26`; the written rule has no minimum. The refusals are a generator bug
+  (below) and are named in both figure notes.
+* **Soft responses: one coupled pair.** Only drive grade × stairs passes both tests, for 3 of the 11 responses: street
+  share steeper than 12 % (size 0.57, threshold 0.19), blocks per junction (0.26 vs 0.23) and main-to-main link share
+  (0.320 vs 0.314, just above). The other 44 pairs are independent for every response, the realism composite included
+  (largest there: drive grade × stairs 0.135 vs 0.21). Reading: with the 8 % drive cap, turning stairs on adds many
+  more of the steep connections than with 16 %, which also changes link and block counts. This pair was not in the
+  list of couplings expected by construction. The expected ones all stay below threshold: path grade × stairs 0.03 on
+  the steep share, bend limit × min block 0.22 vs 0.26 on blocks ≥ 2,500 m², region × connect_to ≤ 0.07.
+* **Main effects (high vs low level, log scale; reference).** Density ×0.5 → ×2 changes junctions/km² by 1.34 (×3.8
+  for a ×4 knob) and street km/km² by 0.83 (×2.3). The bend limit cuts sharp bends by 0.82 (×0.44). The min block
+  raises the share of blocks ≥ 2,500 m² by 0.57. Drive grade 16 % vs 8 % raises the steep street share by 1.64. Start,
+  connect_to and path grade change every realism measure by ≤ 0.13. Realism composite: better at drive grade 16 %
+  (−0.44) and at density ×2 (−0.56); at ×0.5 the towns are too sparse.
+* **Hard controls (26 towns).** Six controls hold in 100 % of runs in every cell of every pair: drive grade cap, path
+  grade cap, no stairs when off, nothing outside the region, connect_to reached, one drivable piece.
+  - Every street joined to the mains: 99.0 % (16 runs). Start on the network: 99.6 % (14 runs). All of these misses
+    are in 2 towns (DUC_2697, DUC_4852), at density ×0.5 with the default start and real border roads, where the
+    main-road stage builds no main road.
+  - As written, any cell below 100 % marks the pair coupled, so both controls are marked coupled in all 45 pairs.
+    The rule cannot tell a pair effect from a small fault spread over many cells; these misses follow one setting
+    combination, not a pair.
+  - "Joined to the mains" has no meaning without main roads (one piece is 100 %, as in E3).
+  - "Start on the network" failing is a real fault. In 6 of the 14 runs the town has 0.02–0.11 km of street
+    (practically empty). In the other 8 (hexagon region, guarantee off) it has about 6 km, but the start is not on it.
+* **Figures** (`outputs/m22/factorial/summary/`). `factorial_coupling.png` shows all 11 measures; the script first drew
+  6 and left out the 3 coupled ones, and was changed before the figure was shown. `factorial_hard.png` rounds numbers
+  down so a miss never prints as 100.
+* **Follow-up (generator bugs; does not change this result):**
+  1. Main-road edges end slightly over the cap after construction (some step does not keep the 0.003 margin).
+  2. Towns without main roads at density ×0.5 can end with an almost empty network or a start off the network.
+
+  Any fix is a labelled post-hoc change. The affected jobs are rerun and reported separately; the reading above stays
+  the pre-registered one.
+
+## Baseline tuning, stage 2 and selection (29 Dec 2026; D4, D6)
+
+All 360 stage-2 runs done. Interpolated per-town composites: `outputs/m22/h2h/tuning/selection_*.json`.
+
+| Arm | Selected | Other finalists (mean at matched density) |
+|---|---|---|
+| Galin P | C9 (0.340) | C1 0.364, C11 0.368 |
+| tracer | C11 (0.539) | C8 0.585; C6 ineligible (empty pass output at ×0.5 on DUC_2328) |
+| least-cost paths | C7 (0.429) | C12 0.467, C3 0.476 |
+| citygen | C8 (0.400) | C2 0.412, C3 0.432 |
+| A0 | **C1, flagged** (D6: none eligible) | C3 and C2: empty pass output at ×0.75 on DUC_2328; C12: at ×0.5 on DUC_2524 |
+
+* Matching density changed the stage-1 order for three arms: tracer, least-cost paths and citygen.
+* A0 therefore enters with its default setting, whose ×1 mean composite (0.889) was its second worst. D6 is stricter
+  in tuning (one empty run disqualifies) than in evaluation (a failed run is replaced by the nearest successful
+  setting), and here it works against A0. This is reported with the result.
+
+## Bracketing check: operational reading (29 Dec 2026; fixed before the folds 1–4 real densities are computed)
+
+D3 says the winner's sweep "must span the real junctions/km² range of the folds 1–4 towns (P10–P90)" but not how to
+read a sweep over 6 towns. Reading fixed now:
+* **Range.** P10 and P90 are the percentiles of real junctions/km² over the 111 folds 1–4 towns, measured with the
+  comparison code's own real measures (`m22_h2h.inputs(sid)["rm"]`, 2,048 m crop). Script: `scripts/m22_h2h_bracket.py`.
+* **Test.** An arm spans the range if, on the 6 tuning towns, the median over towns of its "+ shared pass"
+  junctions/km² is ≤ P10 at ×0.5 and ≥ P90 at ×2. Failed runs are left out of the median.
+* **If it fails.** The mapping is widened once (knob² in place of knob: ×0.25 / 0.5625 / 1 / 2.25 / 4) and the
+  winner's 4 non-×1 settings are rerun on the tuning towns. The check is reported again and the arm is frozen
+  whatever the result; the selection is not redone.
+* **Already seen before this was written.** The selection printout shows, per tuning town, whether that town's own
+  real density lies inside the sweep (e.g. citygen C8 0 of 6 towns, least-cost paths C7 6 of 6). P10 and P90 have not
+  been computed.
+* **Runs still needed.** A0's C1 has no sweep: its 4 non-×1 settings run now on the 6 tuning towns (24 runs). Ours
+  runs 5 settings × 6 tuning towns (30 runs) for the bracketing report only. The tuning towns are TNgL training
+  towns, so nothing of ours is compared there.
