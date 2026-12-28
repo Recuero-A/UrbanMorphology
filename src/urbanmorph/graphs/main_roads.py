@@ -32,7 +32,8 @@ G0, WATER_X = 0.08, 6.0
 NB16 = ((0, 1), (1, 0), (1, 1), (1, -1), (1, 2), (2, 1), (1, -2), (2, -1))
 NB32 = NB16 + ((1, 3), (3, 1), (1, -3), (3, -1), (2, 3), (3, 2), (2, -3), (3, -2))
 SUB_M = 1.0               # sub-step of the declared grade measure
-MARGIN = 0.003            # construction margin under the cap (sub-pieces of a checked segment then pass the validator)
+MARGIN = 0.003            # construction margin under the cap (not enough on its own: see string_pull's piece_m)
+PIECE_M = 30.0            # lines_to_graph cuts every main-road segment into pieces <= this (the validator checks them)
 
 
 @dataclass
@@ -189,10 +190,25 @@ class Router:
         return _xy(np.c_[np.divmod(np.asarray(cells), self.W)], self.H)
 
 
-def string_pull(xy: np.ndarray, z, cap, dev_m=12.0) -> np.ndarray:
+def _pieces_over(z, a, b, cap, step):
+    """True if a piece of a -> b, cut exactly as lines_to_graph(step) cuts it, has declared grade > cap (the final
+    validator's test)."""
+    m = max(1, int(np.ceil(np.hypot(*(b - a)) / step)))
+    if m == 1:
+        return False                    # one piece = the segment itself, already checked at cap - MARGIN
+    pts = np.array([a] + [a + (b - a) * t for t in np.linspace(0, 1, m + 1)[1:]])
+    return bool((seg_grades(z, pts[:-1], pts[1:]) > cap).any())
+
+
+def string_pull(xy: np.ndarray, z, cap, dev_m=12.0, piece_m=None) -> np.ndarray:
     """Grade-checked any-angle smoothing of a polyline whose every segment already passes the cap: from vertex i, jump
     to the farthest j whose straight segment has declared grade <= cap - MARGIN and stays within dev_m of the skipped
-    vertices; else keep the vertices. Endpoints are kept."""
+    vertices; else keep the vertices. Endpoints are kept.
+    piece_m (main roads only; fix of 29 Dec 2026): the 1 m-step grade is not monotone under subdivision, so a long
+    shortcut can pass while one of the <= piece_m pieces the graph builder cuts it into exceeds the cap (the final
+    validator then refused the town: 20 of 1,920 all-pairs generations). The chosen j is therefore stepped back until
+    those pieces pass the validator's test. Only the final choice is checked, so every shortcut that already passed
+    the validator is kept exactly as before (outputs that were not refused are unchanged)."""
     n = len(xy)
     if n <= 2:
         return xy
@@ -211,6 +227,9 @@ def string_pull(xy: np.ndarray, z, cap, dev_m=12.0) -> np.ndarray:
             if seg_grades(z, P, Q)[0] > cap - MARGIN:
                 break
             j = k
+        if piece_m is not None:
+            while j > i + 1 and _pieces_over(z, xy[i], xy[j], cap, piece_m):
+                j -= 1
         out.append(j)
         i = j
     return xy[out]
@@ -341,7 +360,7 @@ def route_mains(z, water, dens=None, region=None, start_points=None, connect_to=
         cut = [0] + [k for k in range(1, len(cl_cells) - 1) if cl_cells[k] in fixed] + [len(cl_cells) - 1]
         for a, b in zip(cut[:-1], cut[1:]):
             xy = R.cells_xy(cl_cells[a:b + 1])
-            sm = string_pull(xy, z, P.max_drive_grade, P.dev_m)
+            sm = string_pull(xy, z, P.max_drive_grade, P.dev_m, piece_m=PIECE_M)
             if len(sm) >= 2:
                 lines.append(sm)
                 classes.append(cl)
@@ -352,9 +371,10 @@ def route_mains(z, water, dens=None, region=None, start_points=None, connect_to=
     return MainResult(lines, classes, pts, kinds, reached, n_loops, info)
 
 
-def lines_to_graph(lines, classes, L, step=30.0):
+def lines_to_graph(lines, classes, L, step=None):
     """Nodes / edges / classes from polylines without moving any vertex: segments subdivided into pieces <= step on the
     segment itself, nodes deduplicated by exact coordinates (junction cells are shared vertices)."""
+    step = PIECE_M if step is None else step
     key, nodes, E, C = {}, [], {}, []
 
     def nid(p):
@@ -444,9 +464,11 @@ def connect_components(nodes, edges, cls, R: Router, max_len=250.0, min_comp_m=1
     new_nodes, new_edges, rep = [], [], {"components": len(comps), "joined": 0, "connector_km": 0.0, "short": 0}
     if seed is not None:
         rep["seeded_at_start"] = True
-    def _join(cid):
+    def _join(cid, lim_override=None):
         cv = np.array(comps[cid])
         lim = big_len if float(elen[np.isin(edges[:, 0], cv)].sum()) >= big_comp_m else max_len
+        if lim_override is not None:
+            lim = lim_override
         net_v = np.flatnonzero(in_net)
         nc = _rc(nodes[net_v], H, W)
         src = np.unique(nc[:, 0] * W + nc[:, 1])
@@ -496,15 +518,30 @@ def connect_components(nodes, edges, cls, R: Router, max_len=250.0, min_comp_m=1
         else:
             todo.append(cid)
     rep["passes"] = 0
-    while todo:                                          # passes until no component joins (joined ones extend the net)
-        rep["passes"] += 1
-        left = []
-        for cid in todo:
-            if not _join(cid):
-                left.append(cid)
-        if len(left) == len(todo):
-            break
-        todo = left
+
+    def _passes(todo):
+        while todo:                                      # passes until no component joins (joined ones extend the net)
+            rep["passes"] += 1
+            left = []
+            for cid in todo:
+                if not _join(cid):
+                    left.append(cid)
+            if len(left) == len(todo):
+                break
+            todo = left
+        return todo
+    todo = _passes(todo)
+    if seed is not None and rep["joined"] == 0 and comps:
+        # No main roads and no street within the connector limits of the start: the start point was left off the
+        # network (all-pairs study, 29 Dec 2026: 22 of 3,800 runs; with the guarantee on, the town was cut to the
+        # piece nearest the start, sometimes a few metres of street). The longest piece now gets an access road from
+        # the start of any length under the cap, then the other pieces join as usual.
+        big = max(comps, key=lambda c: float(elen[np.isin(edges[:, 0], np.array(comps[c]))].sum()))
+        if _join(big, lim_override=np.inf):
+            rep["start_access_road"] = True
+            _passes([c for c in todo if c != big])
+        else:
+            rep["start_access_road"] = False
     if new_nodes:
         nodes = np.vstack([nodes, np.array(new_nodes)])
     if new_edges:

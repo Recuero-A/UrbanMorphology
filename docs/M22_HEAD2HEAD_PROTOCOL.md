@@ -299,3 +299,25 @@ vectorising"), so every arm enters the shared pass the same way: its main roads 
 cap, the rest local. (Before, class-less arms entered with no mains, and the pass then anchors the whole network on the
 single piece nearest the start point — the E3 rule for a town without mains — which removed 99.6 % of the tracer's
 streets in a smoke run when its first streamline started on a steep slope.)
+
+## 13. Amendment E: two generator bug fixes before any development-town run (29 Dec 2026; found by the all-pairs study)
+
+Both faults were found in the all-pairs controls study (docs/M22_LOG.md, 29 Dec). §4.3 froze "ours" as of 28 Dec;
+these fixes change it, so they are recorded here, before any development-town run of any arm (D8).
+* **E1. Main-road shortcuts are checked as the graph builder cuts them.** The declared grade (largest 1 m-step grade)
+  can rise when a segment is cut into pieces, because the 1 m steps fall elsewhere. A long main-road shortcut could
+  pass the build check while one of its ≤ 30 m pieces failed the final check, which then refused the whole town
+  (20 of 1,920 generations; up to 1 point over the cap). Now the builder steps a shortcut back until its pieces pass
+  the final check. It acts only where the final check would have refused, so every output that passed is unchanged;
+  this was confirmed on synthetic paths (4,000: 2 failures before, 0 after, no passing output changed) and is
+  re-checked on 16 study generations. Our main-road stage only; the baselines' shared pass does not use it.
+* **E2. A start point with no street in reach gets an access road.** In a town where the main-road stage builds no
+  main road (no built-up cluster and no border road), the start point seeds the network and nearby pieces join it by
+  connectors of at most 250 m (600 m for a neighbourhood). If none joined, the start stayed off the network, and with
+  the guarantee on the town was cut to the piece nearest the start, sometimes a few metres of street (22 of 3,800
+  study runs). Now, if nothing joins, the longest piece is joined to the start by the cheapest route under the cap of
+  any length, and the other pieces then join as usual. This is in the shared pass, so it applies to every arm. It was
+  inactive in all 757 tuning runs (every one had main roads), so the tuning stands.
+* **Reporting.** The all-pairs reading stays the one fixed before the run (26 complete towns). A post-hoc rerun of the
+  affected generations, labelled, is reported beside it. Our 5-setting sweep on the tuning towns for the bracketing
+  report runs with the fixed code.

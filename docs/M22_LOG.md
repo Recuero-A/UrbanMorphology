@@ -1951,3 +1951,26 @@ read a sweep over 6 towns. Reading fixed now:
 * **Runs still needed.** A0's C1 has no sweep: its 4 non-×1 settings run now on the 6 tuning towns (24 runs). Ours
   runs 5 settings × 6 tuning towns (30 runs) for the bracketing report only. The tuning towns are TNgL training
   towns, so nothing of ours is compared there.
+
+## Generator fixes after the all-pairs study (29 Dec 2026; amendment E)
+
+Diagnosis (server, DUC_4202 fx02 and UC_9013 fx48):
+* **Over-cap main roads.** The offending edges were pieces of string-pulled shortcuts of 60.9 m and 122.1 m. Parent
+  declared grade 0.0764 (cap − margin 0.0770) → piece 0.0802. Parent 0.1506 (cap − margin 0.157) → piece 0.1698. With
+  finer steps both converge to the true slope on the bilinear surface (0.0819, 0.1717). The 1 m-step measure misses
+  short steep stretches at 8 m cell borders, and the 0.003 margin cannot cover that.
+* **Start off the network.** Seen only in towns where the main-road stage built nothing. In 6 runs (guarantee on) the
+  connectors joined nothing to the start, so only the piece nearest it was kept: 0.02–0.11 km. In 8 runs (guarantee
+  off, hexagon region) the town kept ~6 km of street, but none of it reached the start.
+
+Fixes: protocol §13 (E1, E2); `src/urbanmorph/graphs/main_roads.py` (`string_pull(piece_m=)`, `PIECE_M`,
+`connect_components` start access road). Post-hoc rerun: `scripts/m22_factorial_posthoc.py` → 20 refused + 28
+no-main-road generations, plus 16 identity checks (generations with main roads, whose results must not change);
+`outputs/m22/factorial_posthoc/`.
+
+**Folds 1–4 real junctions/km² (bracketing reference, computed after the reading above was fixed):** 111 towns,
+P10 26.3, median 71.0, P90 148.4 (`outputs/m22/h2h/tuning/folds1to4_real.csv`).
+
+**Bracketing sweep runs.** The pool of A0 C1 + ours was stopped (parent only) before any ours job started. The 8 A0
+runs in flight finished on the pre-fix code; the rest ran on the fixed code. A0's path is the same in both (code md5
+differs in the records).
