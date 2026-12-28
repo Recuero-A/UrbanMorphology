@@ -1709,3 +1709,26 @@ The user answered "yes" to the four pending questions:
 4. **R and Node** for the least-cost-path and citygen arms: the question offered a user-space install on the lab server
    or a slow low-priority run on the Mac; "yes" was read as the first option (user-space install on the server,
    nothing system-wide, nice 19), consistent with "heavy compute on the server".
+
+## Confirmation set: draw rule (28 Dec 2026; written and committed before the draw)
+
+Facts, from list membership and result outcomes only: 168 accepted E1 results; 94 taken by the amendment-B walk; the
+other **74** were refused only by the 2-per-block cap (their blocks already held 2 training towns); 73 pass map
+completeness; strata R1:town 17, R2:town 36, R2:city 1, R4:town 20; 20 one-degree blocks (up to 9 per block). Exposure:
+52 had terrain-description measures computed on 4 Dec (reporting / stratification only, pooled into E2's reporting
+terciles), 47 were in the pooled 3 Dec density summary that informed the map-completeness rule (threshold set from the
+26 train-H towns); 22 were never read by any analysis; none was used in training, E2, E3, the controls studies, tuning
+or any method choice, and no generator has run on any of them. hold-H2 (M22_PLAN ruling 6) was never drawn: it needs
+M20's hold-H walk, which has not run.
+
+**Methods review (independent agent, given these facts and both readings, not a preferred option):** use the 74
+cap-refused towns with the cap applied within the new set; keep exposed towns in the primary analysis (the exposure
+touched no method or arm choice; dropping them leaves at most 22); add a 4 km separation from every training / tuning
+town and the 50 km separation from used cities of the fold-0 check; N = all survivors, refuse below 25. Critical
+points it raised, adopted as stated limits: two training towns share each confirmation town's block (fold-0 towns at
+most one), which can favour learned arms; the claim is "fresh, unselected hill towns from the training regions", not
+spatial generalisation; N is availability-limited (Holm over 11 at n ≈ 32 confirms only large effects). Rule text:
+protocol §11 (amendment C); script `scripts/m22_confirm_draw.py` (refuses to redraw; reads no town folder, OSM,
+terrain or outputs measure of a candidate). The earlier fold-0 overlap check skipped the KAIST site config (its
+coordinate key is `centre_lonlat`); the draw includes it.
+

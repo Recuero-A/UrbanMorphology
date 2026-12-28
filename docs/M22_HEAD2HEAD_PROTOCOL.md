@@ -54,6 +54,7 @@ builds maps from GPS trajectories (different task); RoBus offers only a pix2pix 
   committed sha256 rule from the frozen E1 walk's unused candidates (same eligibility, map-completeness and rotation
   rules), sealed (only the list is committed), and run **once** after every arm is frozen. Drawing it needs the user's
   explicit authorisation. hold-H, study-H, dev-H P2, the M12 test split and the M15 / M17 held-out metros stay sealed.
+  **The exact draw rule is §11 (amendment C, 28 Dec 2026), which replaces the phrase "unused candidates" above.**
 * **Tuning set (all arms, equal budget):** the KAIST / Gung-dong dev site plus 5 training towns drawn by sha256(id) from
   folds 1–4 (list committed before tuning). KAIST is denser than the typical evaluation town; this is disclosed.
 * **Training set (learned arms):** folds 1–4 (111 towns), the same for every learned arm; checkpoints chosen by the same
@@ -166,3 +167,42 @@ C2: rule infill; C3: NTG-style), Holm over 11. Learned arms: same pretraining co
 §4.6 budget, checkpoints by each arm's own paper measure. Raster arms: one shared vectoriser chosen by round-trip error
 on clean and degraded real rasters, a fixed class rule for class-less output, pre-registered density knobs, raster-space
 secondary measures. Binding once committed with the user's approval of GPU use.
+
+## 11. Amendment C: confirmation draw rule (28 Dec 2026; authorised by the user; committed before the draw)
+
+Reason: "the frozen E1 walk's unused candidates" (§3) has two readings. (a) Continue the walk literally (block cap
+counting the training towns): only strata R2:town, R3:town and R4:town have unvisited candidates (R1:town and every city
+stratum are exhausted), about 1,000 new download-and-build jobs for 30 towns, and a regional mix unlike the development
+set, so a failed confirmation could not be told apart from the change of mix. (b) The accepted towns the amendment-B
+replay refused: same pipeline, OSM snapshot policy and regions as the development towns, no downloads. A methods review
+(docs/M22_LOG.md, 28 Dec) chose (b) with the rule below. The cap no longer counts training towns: that is the amendment.
+
+**Rule** (implemented in `scripts/m22_confirm_draw.py`, committed with this text before it is run):
+* Candidates: the E1 accepted results refused only by the amendment-B replay's 2-per-1°-block cap (74 expected).
+* Filters, in order, using list and result fields only: (1) map completeness ≥ the frozen threshold (40.26);
+  (2) pool centroid more than 4 km from every town of the frozen E2 set (folds 0–4, train-H, E1, flat, which include the
+  tuning towns) and from the KAIST / Gung-dong site; (3) more than 50 km from every city or site used in M1–M22 (the
+  places of the fold-0 overlap check: M1–M19 boundary cities including TNg_s0's pretraining corpus, M17 / M15 held-out
+  metros, site configs, plus KAIST); (4) per 1° block, the two with the smallest M20 sha256 rank (ties: id).
+* N = all survivors (expected 31–34), no top-up. If N < 25 nothing is written and the user decides.
+* Public (committed after the draw): ordered ids with stratum, region, block and rank; excluded ids with a reason code;
+  step counts; input hashes; sha256 of the id text (`configs/m22_confirmation_list.json`, `configs/m22_confirmation_ids.txt`).
+* Sealed until the single final run (after every arm is frozen): the towns' files and every per-town measure; the 52
+  candidates' existing terrain-description files are not reopened. The training guard already refuses these ids; only
+  the final comparison runner may accept them.
+
+**Analysis on the confirmation set.** Primary: all N towns, §6 unchanged (11 contrasts, Holm). Sensitivities, no claim:
+(i) the never-read subset (towns absent from `outputs/m22/terrain/terrain_measures.csv`, `outputs/m22/e1_density.json`
+and `data/processed/m22/walk/e1/equiv/equiv.json`); (ii) a block-clustered bootstrap; (iii) each contrast against the
+distance to the nearest training town. Development results are also reported on fold 0's 25 hill towns, the
+population the confirmation set is drawn from.
+
+**Scope and limits (stated in the paper).** Every confirmation town shares its 1° block with two training towns (fold-0
+towns with at most one), which can favour the learned arms over the procedural ones; the set supports "better on fresh,
+unselected hill towns from the training regions", not spatial generalisation. N is set by availability, not by power:
+with Holm over 11 contrasts only large effects can be confirmed, and no difference is not equivalence.
+Disclosure text: "Confirmation towns (n = N, hill towns only) were drawn by a rule committed before any comparison run,
+from towns that passed every rule of the training-town walk but were refused because their 1° cell already held two
+training towns: new towns from the training regions, not a spatially independent test. No generator was run on them
+before the final run; real-street summaries existed for 52 of the 74 candidates and were not used in any method choice."
+
