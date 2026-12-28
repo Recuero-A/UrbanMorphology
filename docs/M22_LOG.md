@@ -1732,3 +1732,11 @@ protocol §11 (amendment C); script `scripts/m22_confirm_draw.py` (refuses to re
 terrain or outputs measure of a candidate). The earlier fold-0 overlap check skipped the KAIST site config (its
 coordinate key is `centre_lonlat`); the draw includes it.
 
+
+## Confirmation set: drawn (28 Dec 2026, after commit 7408cca)
+
+`scripts/m22_confirm_draw.py`, run once: 168 accepted → 94 taken by the walk → 74 cap-refused candidates → 73 after
+completeness → 72 after the 4 km separation → 72 after the 50 km separation (41 used places) → **33** after ≤ 2 per
+block. 19 blocks; R2:town 18, R4:town 8, R1:town 7. 8 of the 33 are in the never-read subset (sensitivity (i) is small
+and descriptive only). List sha256 (id text) **6b3cfc91c9d3eb1c144c6d19891f0952f08c0da5f129c705911fc0b3d7f90197**;
+`configs/m22_confirmation_list.json`, `configs/m22_confirmation_ids.txt`. Nothing of these towns was opened.

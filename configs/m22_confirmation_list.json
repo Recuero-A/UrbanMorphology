@@ -1,0 +1,315 @@
+{
+ "what": "M22 head-to-head sealed confirmation list (protocol \u00a711, amendment C); towns stay sealed until the single final run after every arm is frozen",
+ "rule": "committed with this script before it is run; methods review of 28 Dec 2026, docs/M22_LOG.md):\n  Candidates: the E1 accepted results that the amendment-B replay refused only by the 2-per-1-degree-block cap\n  (accepted result file AND outcome \"block_cap\" in data/processed/m22/walk/e1_walk_log_amendB.csv); expected 74.\n  Filters, in this order, using list / result fields only:\n    (1) map completeness: vehicular_km / (built_m2 / 1e6) >= the frozen threshold (minimum over the 26 M20 train-H\n        towns, as scripts/m22_e1_lists.py; 40.26);\n    (2) pool centroid more than 4 km from every town of the frozen E2 set (outputs/m22/e2/towns.json: train-H, E1\n        primary, flat; folds 0-4, which include the tuning towns) and from the KAIST / Gung-dong tuning site;\n    (3) more than 50 km from every city or site used in M1-M22 (data/raw/boundaries/*.geojson centroids: the M1-M19\n        training / evaluation cities including TNg_s0's pretraining corpus; configs/m17_holdout.json metros;\n        configs/sites/*.json; m20_pool.USED_EXTRA) -- the same places as the fold-0 overlap check, plus KAIST;\n    (4) per 1-degree block, keep the two with the smallest M20 sha256 rank (ties: id).\n  N = all survivors, no top-up. If N < 25 nothing is written (exit 3) and the user decides.",
+ "completeness_threshold": 40.2563,
+ "inputs_sha256": {
+  "configs/m20_pool/lists/train.csv.gz": "37a988eba33a334d3bc35e7217058208e0b412f7e2be2da4a33c28b99605bfb1",
+  "data/processed/m22/walk/train_accepted_e1_amendB.csv": "6f557a8e00b7b869a1ec7e9df72014a53b4a6d8a0d44236b1e204f05c724df4e",
+  "data/processed/m22/walk/e1_walk_log_amendB.csv": "472fd71e281df34423996e0bfc59a10a509a77a308ed06f48cd5cbde4f65db3f",
+  "data/processed/m20/walk/train_accepted.csv": "f28e4c328bbc46683bedacb7f2a7f011e41b7e2256d0449a5880c282f31e0801",
+  "outputs/m22/e2/towns.json": "78be793d56fb295d1ece17a94c238d02e0ed94bbf549ef6b4a1ad9815ffe1e4e",
+  "configs/m17_holdout.json": "1a51a5b19b8fa75eed670e8b272983d8ac0c141acd509df3a36bdece1fe9e8fc",
+  "scripts/m22_confirm_draw.py": "3d1f92d42621dd3b89f47ac83cf5c10e57047d128da357b23abea25caa2fa613"
+ },
+ "steps": {
+  "accepted_results": 168,
+  "taken_by_amendB_walk": 94,
+  "candidates_block_cap_only": 74,
+  "after_1_completeness": 73,
+  "after_2_near_town": 72,
+  "after_3_near_city": 72,
+  "used_places": 41,
+  "after_4_block_cap": 33
+ },
+ "N": 33,
+ "by_stratum": {
+  "R2:town": 18,
+  "R4:town": 8,
+  "R1:town": 7
+ },
+ "blocks": 19,
+ "towns": [
+  {
+   "id": "DUC_19492",
+   "stratum": "R1:town",
+   "region": "R1",
+   "block": "+37+014",
+   "rank": 947
+  },
+  {
+   "id": "DUC_26667",
+   "stratum": "R4:town",
+   "region": "R4",
+   "block": "+31+035",
+   "rank": 1017
+  },
+  {
+   "id": "DUC_7849",
+   "stratum": "R2:town",
+   "region": "R2",
+   "block": "-21-042",
+   "rank": 1233
+  },
+  {
+   "id": "DUC_7947",
+   "stratum": "R2:town",
+   "region": "R2",
+   "block": "-21-042",
+   "rank": 1391
+  },
+  {
+   "id": "DUC_13776",
+   "stratum": "R4:town",
+   "region": "R4",
+   "block": "+36+005",
+   "rank": 1431
+  },
+  {
+   "id": "DUC_7758",
+   "stratum": "R2:town",
+   "region": "R2",
+   "block": "-21-043",
+   "rank": 1437
+  },
+  {
+   "id": "DUC_26668",
+   "stratum": "R4:town",
+   "region": "R4",
+   "block": "+31+035",
+   "rank": 2014
+  },
+  {
+   "id": "DUC_1661",
+   "stratum": "R2:town",
+   "region": "R2",
+   "block": "+14-092",
+   "rank": 2376
+  },
+  {
+   "id": "DUC_7771",
+   "stratum": "R2:town",
+   "region": "R2",
+   "block": "-21-043",
+   "rank": 2818
+  },
+  {
+   "id": "DUC_1590",
+   "stratum": "R2:town",
+   "region": "R2",
+   "block": "+14-092",
+   "rank": 2887
+  },
+  {
+   "id": "DUC_18989",
+   "stratum": "R1:town",
+   "region": "R1",
+   "block": "+41+013",
+   "rank": 2937
+  },
+  {
+   "id": "DUC_7735",
+   "stratum": "R2:town",
+   "region": "R2",
+   "block": "-19-043",
+   "rank": 2953
+  },
+  {
+   "id": "DUC_7754",
+   "stratum": "R2:town",
+   "region": "R2",
+   "block": "-20-043",
+   "rank": 3033
+  },
+  {
+   "id": "DUC_15019",
+   "stratum": "R4:town",
+   "region": "R4",
+   "block": "+36+006",
+   "rank": 3147
+  },
+  {
+   "id": "DUC_14667",
+   "stratum": "R4:town",
+   "region": "R4",
+   "block": "+36+006",
+   "rank": 3149
+  },
+  {
+   "id": "DUC_13838",
+   "stratum": "R4:town",
+   "region": "R4",
+   "block": "+36+005",
+   "rank": 3361
+  },
+  {
+   "id": "DUC_8688",
+   "stratum": "R1:town",
+   "region": "R1",
+   "block": "+28-017",
+   "rank": 3530
+  },
+  {
+   "id": "DUC_13302",
+   "stratum": "R4:town",
+   "region": "R4",
+   "block": "+36+003",
+   "rank": 4107
+  },
+  {
+   "id": "DUC_19000",
+   "stratum": "R1:town",
+   "region": "R1",
+   "block": "+41+013",
+   "rank": 4328
+  },
+  {
+   "id": "DUC_8678",
+   "stratum": "R1:town",
+   "region": "R1",
+   "block": "+28-017",
+   "rank": 4463
+  },
+  {
+   "id": "DUC_7536",
+   "stratum": "R2:town",
+   "region": "R2",
+   "block": "-23-046",
+   "rank": 4614
+  },
+  {
+   "id": "DUC_13215",
+   "stratum": "R4:town",
+   "region": "R4",
+   "block": "+36+003",
+   "rank": 4981
+  },
+  {
+   "id": "DUC_19421",
+   "stratum": "R1:town",
+   "region": "R1",
+   "block": "+37+014",
+   "rank": 6050
+  },
+  {
+   "id": "DUC_2690",
+   "stratum": "R2:town",
+   "region": "R2",
+   "block": "-03-079",
+   "rank": 6061
+  },
+  {
+   "id": "DUC_1417",
+   "stratum": "R2:town",
+   "region": "R2",
+   "block": "+17-094",
+   "rank": 6160
+  },
+  {
+   "id": "DUC_4146",
+   "stratum": "R2:town",
+   "region": "R2",
+   "block": "+08-072",
+   "rank": 6483
+  },
+  {
+   "id": "DUC_16128",
+   "stratum": "R1:town",
+   "region": "R1",
+   "block": "+44+008",
+   "rank": 7061
+  },
+  {
+   "id": "DUC_1452",
+   "stratum": "R2:town",
+   "region": "R2",
+   "block": "+17-094",
+   "rank": 7085
+  },
+  {
+   "id": "DUC_3900",
+   "stratum": "R2:town",
+   "region": "R2",
+   "block": "+06-074",
+   "rank": 7777
+  },
+  {
+   "id": "DUC_4173",
+   "stratum": "R2:town",
+   "region": "R2",
+   "block": "+08-072",
+   "rank": 8250
+  },
+  {
+   "id": "DUC_3934",
+   "stratum": "R2:town",
+   "region": "R2",
+   "block": "+06-074",
+   "rank": 8757
+  },
+  {
+   "id": "DUC_7466",
+   "stratum": "R2:town",
+   "region": "R2",
+   "block": "-23-046",
+   "rank": 9225
+  },
+  {
+   "id": "DUC_734",
+   "stratum": "R2:town",
+   "region": "R2",
+   "block": "+18-100",
+   "rank": 9956
+  }
+ ],
+ "excluded": {
+  "completeness_below_threshold": [
+   "DUC_1622"
+  ],
+  "within_4km_of_training_or_tuning_town": [
+   "DUC_4849"
+  ],
+  "block_cap_within_confirmation_set": [
+   "DUC_13193",
+   "DUC_13798",
+   "DUC_13863",
+   "DUC_13892",
+   "DUC_14003",
+   "DUC_14560",
+   "DUC_1531",
+   "DUC_1585",
+   "DUC_1606",
+   "DUC_1654",
+   "DUC_1669",
+   "DUC_18950",
+   "DUC_18984",
+   "DUC_19452",
+   "DUC_19477",
+   "DUC_19503",
+   "DUC_19536",
+   "DUC_19548",
+   "DUC_26592",
+   "DUC_26616",
+   "DUC_26627",
+   "DUC_26653",
+   "DUC_26972",
+   "DUC_27023",
+   "DUC_7495",
+   "DUC_7730",
+   "DUC_7793",
+   "DUC_7808",
+   "DUC_7810",
+   "DUC_7839",
+   "DUC_7840",
+   "DUC_7885",
+   "DUC_7901",
+   "DUC_7910",
+   "DUC_7936",
+   "DUC_8662",
+   "DUC_8676",
+   "DUC_8686",
+   "UC_1365"
+  ]
+ },
+ "ids_sha256": "6b3cfc91c9d3eb1c144c6d19891f0952f08c0da5f129c705911fc0b3d7f90197",
+ "utc": "2026-12-28T02:27:20Z"
+}
