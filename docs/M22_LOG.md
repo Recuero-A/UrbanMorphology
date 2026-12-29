@@ -2383,3 +2383,11 @@ Stage 2 done (05:18 UTC, 144 runs). Matched-density selection (D4b; mean over th
 * **Emilien-style: C7.** Bracketing: 11.9 → 36.3 junctions/km² (median over towns, ×0.5 → ×2), so it does not span
   26.3–148.4; 12 % of folds 1–4 towns are inside. It is **widened once** (knob²; 24 runs of C7 at ×0.25 / 0.5625 / 2.25 /
   4), then frozen whatever the result.
+
+**Bracketing results (29 Dec, 05:56 UTC; `outputs/m22/h2h/tuning/bracketing_F.json`).**
+* **Emilien-style C7, widened (×0.25 … ×4):** 7.3 → 40.8 junctions/km² (median over towns); does not span (15 % of
+  folds 1–4 towns inside). It saturates at ×2.25 (×4 gives the same towns), because the slope rules bind, not the
+  density gate. **Frozen** as C7, widened.
+* **Rule infill C1 (×0.5 … ×2):** 8.0 → 20.0; does not span (3 % inside); not monotone (×2 is below ×1.5 in 4 of 6
+  towns). It has one failed run (DUC_1539 ×0.5, empty pass output). It is **widened once** now (24 runs of C1 at ×0.25 /
+  0.5625 / 2.25 / 4) and frozen whatever the result.
