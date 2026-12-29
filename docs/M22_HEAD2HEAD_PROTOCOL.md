@@ -325,3 +325,139 @@ these fixes change it, so they are recorded here, before any development-town ru
 * **Reporting.** The all-pairs reading stays the one fixed before the run (26 complete towns). A post-hoc rerun of the
   affected generations, labelled, is reported beside it. Our 5-setting sweep on the tuning towns for the bracketing
   report runs with the fixed code.
+
+## 14. Amendment F: rule infill, Emilien-style hierarchy and NTG-style arms (29 Dec 2026; committed before any tuning run of these arms)
+
+Declares three of the four arms that D2 deferred. Gu 2024 (B2) is declared separately, before its own tuning. D8 holds:
+no development-town run until every Task A arm is frozen. The only runs so far are smoke runs on two folds 1–4 towns
+that are not tuning towns (DUC_1207, DUC_10663; outputs outside the repository; docs/M22_LOG.md, 29 Dec).
+
+**F1. Code.**
+* `scripts/m22_h2h_arms2.py` holds the three arms. `scripts/m22_h2h.py` registers them through a 3-line hook in
+  `main()` that runs only for an arm name not already registered. The hook changes the file's sha256 (frozen record
+  6133cc30…, now 4f818ab8…), but no frozen arm's code path changes.
+* `scripts/m22_h2h_m21port.py`: the M21 structure generator ported to the crop. Source: branch m21-structure at
+  4c78687 (`scripts/m21_structure.py`, `scripts/m21_ablation.py`, `src/urbanmorph/graphs/density_gate.py`). The pieces
+  are copied, and every change is marked "PORT". The sampler modules it calls are byte-identical on milestone-19.
+* Grids: `configs/m22_h2h_grids2.json`. The frozen `configs/m22_h2h_grids.json` is untouched, and
+  `scripts/m22_h2h_tune.py` reads grids2 for arms not in the frozen file.
+* Rule proposer parameters: `configs/m22_h2h_rw_params.json`, a copy of M21 X3's KAIST fit (KAIST is a development
+  site, not sealed; disclosed).
+* Density-gate thresholds: `configs/m22_h2h_rho_c.json` (F2).
+
+**F2. Main roads first + rule infill** (the Task A "is the learning needed?" arm; contrast C1).
+* **Main roads:** ours' main roads, built by the same call as ours (`main_roads.route_mains` on the built-up paint ×
+  knob, connect_to none, 12 % cap). Checked: on DUC_10663 at ×1 the arm's main roads and ours' have the same length
+  (1.6008 km) and reach the same 3 of 3 targets.
+* **Local streets:** the M21 X3 rule-only local stage at M21 X1's best settings (`m21_ablation.CFG`):
+  * growth only from the network (branch points on existing streets, chosen outward from the start point);
+  * 30 m minimum spacing with T-junction snapping, 1,500 m² minimum face, 40 m minimum junction spacing;
+  * straightening (displacement temperature 0.3, continuation turn penalty 0.5);
+  * the density gate with radial falloff;
+  * clean-up: fragments under 200 m dropped, spurs under 60 m pruned, Douglas–Peucker 8 m, other pieces joined to the
+    largest by the grade-aware router.
+* **Step proposer:** M21 X3's rule proposer; at C1, the grid proposer (straight continuations, right-angle branches,
+  fixed 25 m steps) with the X3 KAIST stop probabilities per degree. The learned model is never called, and every run
+  asserts zero calls of its heads.
+* **The shared pass**, as for every arm.
+* **Inherited from M21, disclosed:** the arm runs inside our whole-town sampler (4 particles, K = 8) with the M18
+  terrain-moment potentials and hard rules, so it is terrain-aware through them, as in M21.
+* **Classes:** native; local streets are class 2 and classes 0–1 are only the main roads.
+* **ρ_c:** pooled real vehicular km divided by pooled land km² per slope class (32 m block means of the 4 m crop
+  domain, inside the settlement unit within the crop), over the 111 folds 1–4 towns. M21's values are not used
+  because 6 of its 26 units are fold-0 towns.
+
+  | Slope class | 0–5 % | 5–10 % | 10–20 % | 20–30 % | > 30 % |
+  |---|---|---|---|---|---|
+  | ρ_c (km/km²) | 14.98 | 16.23 | 14.18 | 11.28 | 6.87 |
+
+* **Knob:** built-up paint × k (so its main roads equal ours' at every setting) and gate threshold κ·k (κ = 1.25 at
+  C1).
+* **Grid** (C1 = M21 X1 best with the X3 grid proposer):
+
+  | Config | Change from C1 |
+  |---|---|
+  | C2 | random-walk proposer |
+  | C3 | 20 m steps |
+  | C4 | 35 m steps |
+  | C5 | branch stop probability × 0.5 |
+  | C6 | continuation stop × 3 |
+  | C7 | spacing 45 m |
+  | C8 | minimum face 2,500 m² |
+  | C9 | no radial falloff |
+  | C10 | no slope limit on branch points (M21 base) |
+  | C11 | straighter random walk (σ_c 30°, σ_b 15°) |
+  | C12 | branch points up to the 10–20 % slope class |
+
+**F3. Emilien-style hierarchy** (M21's procedural hierarchy on the crop).
+* **Arterials** (ported): centred on the Task A start point (D1). Radials run to the cheapest boundary cell of each
+  45° sector (cost ratio < 4, exits ≥ 700 m apart; grade-capped at 12 %, slope-weighted least cost). Up to 5 flat
+  sub-centres ≥ 900 m apart; ring links at about 650 m; a collector lattice every 450 m on flat land (capped at 8 %).
+  The result is skeletonised into class 0 (radials) and class 1 (the rest), with a fixed arterial seed, as in M21.
+* Then the same rule local stage as F2, then the shared pass.
+* **Inputs:** terrain and start only, with no built-up input (as M21; disclosed like Galin P).
+* **Knob:** gate threshold κ·k.
+* **Why ported, not re-implemented:** the protocol names this code (§2); no code exists for Emilien 2012; a
+  re-implementation from the paper was estimated at 25–40 h (M18) and would be unvalidated.
+* **Grid:**
+
+  | Config | Change from C1 |
+  |---|---|
+  | C2 | random-walk proposer |
+  | C3 | 20 m steps |
+  | C4 | 35 m steps |
+  | C5 | branch stop × 0.5 |
+  | C6 | spacing 45 m |
+  | C7 | minimum face 2,500 m² |
+  | C8 | no falloff |
+  | C9 | no sub-centres |
+  | C10 | no collector lattice |
+  | C11 | no slope limit on branch points |
+  | C12 | branch points up to the 10–20 % class |
+
+**F4. NTG-style** (contrast C1). TerrainGraphTurtle with no terrain channels (the M12 N0 architecture: the M6
+GraphTurtle lineage plus the structure head).
+* **Pretraining:** `checkpoints/m12/N0_s0`, with the same graph corpus and recipe as TNg_s0 (60 epochs, patience 10;
+  best epochs 58 and 55). Before fine-tuning, check that N0_s0's tile list equals TNg_s0's 525 GLO-30 tiles. If it
+  does not, retrain N0 on TNg's list (about 1 GPU-hour); this is logged.
+* **Fine-tune** (`scripts/m22_ntg_train.py`, `configs/m22_ntg.toml`):
+  * from N0_s0's weights and normalisation;
+  * on the TNgL tiles (folds 1–4: 1,601 windows, 111 towns; fold 0 as validation: 485 windows), every street a target,
+    with no terrain or built-up channel;
+  * TNgL's recipe (learning rate 3e-4 → 2e-5, warmup 200, batch 512, start batch 128);
+  * §4.6 stopping: patience 5 epochs on fold-0 validation NLL, at most 60 epochs; checkpoint = lowest fold-0 validation
+    NLL (NTG's own objective, B2 item 4);
+  * budget ≥ TNg pretraining + TNgL fine-tuning (about 1 MPS-hour + 7.88 V100-hours); the plateau and any unused
+    budget are reported.
+* **Sanity check (§4.6):** the training loss has converged, and on 3 folds 1–4 towns its validation NLL is no worse
+  than N0_s0's and its samples look like streets. NTG is tuned only after it passes.
+* **Sampling:** the whole-town sampler as A0 (512 m windows, the learned start head); C1 = K = 1 ancestral sampling,
+  displacement temperature 1.0. It is terrain-blind (terrain potentials off, λ_ratio 0, hard terrain rules off), with
+  no start point and no built-up input (D1: inputs it cannot use reach it only through the shared pass). Native
+  classes.
+* **Knob:** stop-logit bias −ln k, as A0.
+* **Grid:**
+
+  | Config | Change from C1 |
+  |---|---|
+  | C2 | T 0.7 |
+  | C3 | T 0.5 |
+  | C4 | full temperature 0.7 on every head |
+  | C5 | top-k (K 8, keep 2) |
+  | C6 | top-k, T 0.5 |
+  | C7 | energy (K 8) with network potentials only (dead-end / island; no terrain) |
+  | C8 | C7 at T 0.5 |
+  | C9 | junction reuse 15 m |
+  | C10 | junction reuse 15 m, T 0.5 |
+  | C11 | SMC (4 particles), network potentials only, T 0.5 |
+  | C12 | structure head off |
+
+**F5. Failures, tuning, bracketing.**
+* D3–D6 apply unchanged: the five knob settings ×0.5 … ×2, two-stage selection, and one widening (k²) if the
+  bracketing check fails. NTG's widened form is −2 ln k.
+* Time limits: 2 h for rule infill and Emilien-style; 4 h for NTG-style (as A0).
+* Every record's `info` carries the md5 of the arm code, grids, proposer parameters and thresholds, plus the checkpoint
+  md5 for NTG.
+* Expected from the smoke runs and disclosed now: on very steep towns both M21-based arms build almost nothing at C1.
+  Branch points are allowed only up to 10 % slope, so the slope rules bind, not the gate. Both arms may therefore fail
+  the bracketing check at the dense end.

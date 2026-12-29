@@ -640,6 +640,9 @@ def run(arm, sid, seed, knob, cfg="C1"):
 
 def main():
     a = sys.argv[1:]
+    if a[0] == "run" and a[1] not in ARMS:           # arms declared after the Task A freeze (scripts/m22_h2h_arms2.py)
+        import m22_h2h_arms2
+        m22_h2h_arms2.register(sys.modules[__name__])
     if a[0] == "run":
         return run(a[1], a[2], int(a[3]), float(a[4]), a[5] if len(a) > 5 else "C1")
     if a[0] == "smoke":

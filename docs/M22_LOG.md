@@ -2111,3 +2111,38 @@ arm's sweep does not reach the real density):
 configurations × 1 seed on the 6 tuning towns, selected by the same composite), declared and committed before any
 development-town run. Because the tuning towns are training towns, (b) uses no test data. It is still a change made
 after seeing this result, and it would be logged as such. Asked of the user.
+
+## Remaining Task A arms: implementation, smoke runs and amendment F (29 Dec 2026; before any tuning of these arms)
+
+Rule infill, the Emilien-style hierarchy and NTG-style are implemented (`scripts/m22_h2h_arms2.py`,
+`scripts/m22_h2h_m21port.py`) and declared in protocol §14 (amendment F). Smoke runs used two folds 1–4 towns that are
+not tuning towns: DUC_1207 (very steep: 73 % of land over 30 % slope) and DUC_10663 (moderate). Seed 1:
+
+| Arm, configuration, town, knob | Time | Junctions/km²: native / + pass (real) | Composite: native / + pass |
+|---|---|---|---|
+| rule infill C1, DUC_10663, ×1 | 117 s | 42 / 44 (92) | 0.71 / 0.82 |
+| rule infill C1, DUC_10663, ×2 | 160 s | — / 74 (92) | 0.62 / 0.91 |
+| Emilien-style C1, DUC_10663, ×1 | 130 s | 45 / 44 (92) | 0.50 / 0.77 |
+| Emilien-style C1, DUC_10663, ×2 | 184 s | — / 58 (92) | 0.60 / 0.73 |
+| rule infill C1 / Emilien-style C1, DUC_1207, ×1 | ~30 s | 1 / 1 (33) | — |
+| rule infill C10 / Emilien-style C11 (no slope limit on branch points), DUC_1207, ×1 | ~200 s | 7 / 3 after the pass (33) | — |
+| NTG plumbing only (pretrained N0_s0, not the arm), DUC_1207, ×1 | 442 s, hit the 6,000-round cap | 826 / 932 (33) | 1.62 / 0.13 |
+| *ours (frozen), DUC_10663, ×1, for the main-road check* | 156 s | 45 (92) | 0.57 / 0.67 |
+
+* **Rule infill builds ours' main roads:** on DUC_10663 at ×1 both have 1.6008 km of main road reaching 3 of 3 targets.
+* The learned model was never called in any rule-infill or Emilien-style run.
+* On very steep towns both M21-based arms build almost nothing at C1. M21's best rules branch only up to 10 % slope,
+  and on DUC_1207 the Emilien arterials found no exit under 12 %. Both arms will probably miss the dense end of the
+  bracketing range.
+* Pretrained N0 without terrain over-builds heavily; NTG-style will probably need the widened knob even after
+  fine-tuning.
+* ρ_c from folds 1–4 (14.98 / 16.23 / 14.18 / 11.28 / 6.87 km/km²) is close to M21's train-H values (15.26 / 14.31 /
+  12.12 / 9.91 / 5.45), which are not used because 6 of those units are fold-0 towns.
+* NTG fine-tune: a CPU pilot (1 epoch, 64 / 16 tiles) took 96 s. The full fine-tune needs one V100 for up to about
+  16 h (60 epochs) and reaches TNgL's 7.9 V100-hours around epoch 30. Open before it starts: whether N0_s0's tile list
+  equals TNg_s0's 525 tiles.
+* Design choice: "rule infill" uses M21's whole rule-based local stage on ours' main roads, the strongest rule baseline
+  we have and the protocol's wording (§2: "grid / random walk, M21 X3"). A narrower variant that swaps only the step
+  proposer inside ours' local stage would still use the learned start head, so it is not a "no learning" arm. It is
+  not run.
+* Stage 1 of rule infill and Emilien-style (144 runs + C1 seed 2) starts after this commit.

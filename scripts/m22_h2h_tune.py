@@ -34,7 +34,7 @@ OUT = Path(os.environ.get("H2H_TUNE_OUT", ROOT / "outputs" / "m22" / "h2h" / "tu
 GRIDS = ROOT / "configs" / "m22_h2h_grids.json"
 TOWNS = ROOT / "configs" / "m22_h2h_tuning_towns.txt"
 KNOBS = (0.5, 0.75, 1.0, 1.5, 2.0)
-LIMIT_S = {"learned_A0": 4 * 3600}
+LIMIT_S = {"learned_A0": 4 * 3600, "ntg": 4 * 3600}
 DEFAULT_LIMIT_S = 2 * 3600
 PY = sys.executable
 
@@ -43,8 +43,12 @@ def towns():
     return [l.strip() for l in TOWNS.read_text().splitlines() if l.strip() and not l.startswith("#")]
 
 
+GRIDS2 = ROOT / "configs" / "m22_h2h_grids2.json"      # arms declared after the first freeze (amendment F)
+
+
 def grid(arm):
-    return json.loads(GRIDS.read_text())[arm]
+    G = json.loads(GRIDS.read_text())
+    return G[arm] if arm in G else json.loads(GRIDS2.read_text())[arm]
 
 
 def rfile(arm, sid, seed, knob, cfg):
