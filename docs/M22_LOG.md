@@ -2069,3 +2069,45 @@ range to span 26.3 – 148.4):
 
 * D8 still holds: no development-town run until the remaining Task A arms (rule infill, Emilien-style hierarchy, Gu
   2024 retrained under B2, NTG-style) are declared, tuned the same way and frozen.
+
+## Pictures of the frozen Task A arms on the tuning towns, and what they show (29 Dec 2026; descriptive, post hoc)
+
+`scripts/m22_h2h_gallery.py` → `outputs/m22/h2h/gallery/`: one figure per tuning town (terrain, real streets, ours and
+the five frozen baselines at the setting nearest the real junction density, "+ shared pass" output) and
+`tuning_summary.png` (per arm: D4b matched-density composite on the 6 tuning towns, and the bracketing range). Only
+existing tuning records are read; nothing was re-run. These are the towns the baselines were tuned on and ours was not,
+so this is **not a test result**; it is written down because it bears on the paper.
+
+**Matched-density composite on the tuning towns** (lower is closer to real; median over 6 towns; † = towns where the
+arm's sweep does not reach the real density):
+
+| Arm | Median | Per town (DUC_1539, DUC_2524, DUC_2328, UC_4340, DUC_7831, DUC_1397) |
+|---|---|---|
+| Galin P (C9) | **0.25** | 0.42, 0.20†, 0.30, 0.15, 0.19, 0.54 |
+| citygen (C8) | 0.43 | 0.31†, 0.45, 0.67†, 0.43†, 0.15, 0.43 |
+| least-cost paths (C7) | 0.44 | 0.44, 0.60, 0.66, 0.30, 0.43, 0.37 |
+| tracer (C11) | 0.50 | 0.44†, 0.74, 0.56, 0.40, 0.40, 0.62† |
+| **ours** | **0.52** | 0.24†, 0.52†, 0.95, 0.47, 0.56, 0.51 |
+| A0 (C1, flagged) | 0.73 | 0.45, 0.88, 0.71, 0.42, 0.75, 0.82 |
+
+* **Ours ranks 5th of 6 on these towns.** If the development towns show the same, contrast C1 reads "ours worse" against
+  Galin P at least.
+* **Where ours loses** (median signed log ratio gen / real at the nearest-density run, over the 6 towns): main-to-main
+  link share **−0.99** (ours has about a third of the real share; every baseline is between +0.17 and +0.30), share of
+  blocks ≥ 2,500 m² −0.76 (all arms −0.76 to −1.32), sharp bends +1.47 (all arms +1.15 to +2.30). The other three
+  measures are within ±0.17. So most of ours' gap is one measure: too few links between main roads. For the class-less
+  baselines (Galin P, tracer, least-cost paths) the B2 class rule sets the main share to the real median (0.198), so they
+  match it by construction; citygen and A0 make their own classes and still land near it.
+* Ours improves with density in almost every town (composite at ×2 below ×1 in all 6), so matching density at a lower
+  setting costs it. In DUC_2328 the ×0.5 run built no junctions (composite 1.36), and interpolating against it gives
+  0.95. That follows the D4b rule as written.
+* Seed noise is large (C1 seed 1 vs 2, mean absolute difference per town: Galin P 0.17, A0 0.47); with 6 towns and 1
+  seed, the order of the middle four arms is not reliable. The gap between Galin P and ours (0.27) is larger than that.
+* The composite measures statistics, not appearance: Galin P's networks look like branching paths with jagged ends, and
+  it still scores best. The registered composite has no appearance-based measure.
+
+**Decision needed (not taken):** protocol §4.3 froze ours before the baselines were tuned on these towns. Options:
+(a) keep ours frozen, as registered; (b) an amendment that gives ours the same budget as each baseline (≤ 12
+configurations × 1 seed on the 6 tuning towns, selected by the same composite), declared and committed before any
+development-town run. Because the tuning towns are training towns, (b) uses no test data. It is still a change made
+after seeing this result, and it would be logged as such. Asked of the user.
