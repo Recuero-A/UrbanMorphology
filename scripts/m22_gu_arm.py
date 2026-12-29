@@ -69,6 +69,8 @@ GRIDS_GU = ROOT / "configs" / "m22_h2h_grids_gu.json"   # declared before tuning
 T, BATCH, LR, SEED, DIM = 1000, 32, 1e-3, 0, 128
 ACCUM = int(os.environ.get("GU_ACCUM", "1"))   # gradient accumulation: BATCH = ACCUM equal micro-batches (same gradient)
 MAX_EPOCHS, PATIENCE = 60, 5
+MIN_EPOCHS = int(os.environ.get("GU_MIN_EPOCHS", "0"))   # amendment G2: Gu's published recipe (50 epochs) as the minimum
+VAL_EVERY = int(os.environ.get("GU_VAL_EVERY", "1"))     # G2: validate every k epochs before MIN_EPOCHS - 1, every epoch after
 RES, CROP, TILE, STEP = 8.0, 2048.0, 512.0, 512.0
 CHANNELS = ("built", "water", "dem", "slope")
 VEC = dict(threshold=0.5, close_px=2, spur_m=0.0, dp_m=4.0)       # vectoriser check D (outputs/m22/h2h/vectorise_check_D)
@@ -402,7 +404,7 @@ def train(phase: str, smoke: bool = False) -> int:
             "script_md5": md5(Path(__file__)), **init}
     (out / "meta.json").write_text(json.dumps(meta, indent=1))
     for ep in range(start, max_ep):
-        if bad >= PATIENCE:
+        if bad >= PATIENCE and ep >= MIN_EPOCHS:
             break
         t0, tot, nb = time.time(), 0.0, 0
         perm = g.permutation(n8)
@@ -427,13 +429,17 @@ def train(phase: str, smoke: bool = False) -> int:
             if smoke and nb >= 5:
                 break
         t1 = time.time()
-        net.eval()
-        gen = sample(model, Cva, torch, betas, dev, val_seeds)
-        f1, share_g, share_r = pixel_f1(gen, Yva[:, 0])
+        validate = smoke or ep >= MIN_EPOCHS - 1 or (ep + 1 - start) % VAL_EVERY == 0
+        f1 = share_g = share_r = None
+        if validate:
+            net.eval()
+            gen = sample(model, Cva, torch, betas, dev, val_seeds)
+            f1, share_g, share_r = pixel_f1(gen, Yva[:, 0])
         t2 = time.time()
         gpu_s += (t2 - t0) * ngpu
-        improved = f1 > best
-        best, bad = (f1, 0) if improved else (best, bad + 1)
+        improved = validate and f1 > best
+        if validate:
+            best, bad = (f1, 0) if improved else (best, bad + 1)
         log.append({"epoch": ep, "loss": tot / nb, "val_pixel_f1": f1, "road_share_gen": share_g, "road_share_real": share_r,
                     "train_s": t1 - t0, "val_s": t2 - t1, "gpu_hours_cum": gpu_s / 3600, "best": improved})
         if improved:
@@ -443,10 +449,13 @@ def train(phase: str, smoke: bool = False) -> int:
                     "gpu_s": gpu_s, "rng_cpu": torch.get_rng_state(), "rng_cuda": torch.cuda.get_rng_state()},
                    out / "last.pt")
         (out / "train_log.json").write_text(json.dumps(log, indent=1))
-        print(f"{phase} epoch {ep} loss {tot / nb:.5f} val F1 {f1:.4f} (gen share {share_g:.3f} / real {share_r:.3f}) "
+        vtxt = f"val F1 {f1:.4f} (gen share {share_g:.3f} / real {share_r:.3f})" if validate else "no validation"
+        print(f"{phase} epoch {ep} loss {tot / nb:.5f} {vtxt} "
               f"train {t1 - t0:.0f} s val {t2 - t1:.0f} s GPU-h {gpu_s / 3600:.2f}{' *' if improved else ''}", flush=True)
     stop = "patience" if bad >= PATIENCE else ("max epochs" if len(log) >= max_ep else "running")
-    rep = {**meta, "epochs_run": len(log), "best_epoch": max(log, key=lambda r: r["val_pixel_f1"])["epoch"],
+    vl = [r for r in log if r["val_pixel_f1"] is not None]
+    rep = {**meta, "epochs_run": len(log), "best_epoch": max(vl, key=lambda r: r["val_pixel_f1"])["epoch"],
+           "min_epochs": MIN_EPOCHS, "val_every": VAL_EVERY,
            "best_val_pixel_f1": best, "gpu_hours": gpu_s / 3600, "stopped_by": stop,
            "utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
     (out / "report.json").write_text(json.dumps(rep, indent=1))

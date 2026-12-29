@@ -2412,3 +2412,14 @@ sha256 identical).
 | rule infill | C1 (flagged), widened | 0.5 → 32.4 | no (top short) | 12 % |
 
 Still to freeze before the development run (D8): Gu 2024 and NTG-style (both training), each then tuned the same way.
+
+## Gu 2024: training result, failed sanity check, amendment G2 (29 Dec 2026)
+
+* **Training:** pretraining (64 px, M12 corpus) stopped by patience at 02:52 UTC. Fine-tuning (4 V100) stopped by
+  patience after epoch 10 at 06:30 UTC; best fold-0 pixel F1 0.159 at epoch 5, where the generated road share was 0.22
+  against 0.10 real. 14.46 GPU-hours in all.
+* **§4.6 sanity check failed:** see protocol §17 for the numbers and the Chicago comparison. Figures:
+  `outputs/m22/h2h/gu_arm/sanity/gu_sanity.png` (the check) and `gu_sanity_diag.png` (diagnostic: last checkpoint and
+  Chicago reproduction samples). Script `scripts/m22_gu_sanity.py`.
+* **Amendment G2** (protocol §17): fine-tuning resumes to Gu's published 50 epochs, as B2 item 4 requires. Expected
+  about 8.5–9 h on the 4 GPUs.

@@ -555,3 +555,28 @@ are stated in the paper. It uses only training towns, before any development-tow
 
 * **Frozen once selected:** the selected configuration replaces C1 as "ours" in every later run. "Ours (frozen 28 Dec
   + E)" stays reported beside it as a secondary arm.
+
+## 17. Amendment G2: Gu's fine-tuning runs its published 50 epochs (29 Dec 2026; before any Gu tuning run)
+
+**What happened:** Gu's fine-tuning stopped by the §4.6 patience rule after epoch 10 (best fold-0 pixel F1 at epoch
+5; 14.5 GPU-hours in all, above the 8.80 h floor). The §4.6 sanity check then **failed**. On 3 training towns
+(DUC_10663, UC_1478, DUC_1207; median-road-share crop each) the samples are a uniform scribble of short road fragments
+over the whole crop, not streets: road share 0.19–0.26 against 0.06–0.13 real, pixel F1 0.10–0.18, about what
+independent placement gives. The last checkpoint (epoch 10, diagnostic only) is sparser but no more street-like
+(F1 0.10–0.13). The model-4 reproduction on Gu's own Chicago data, with the same code, draws clean straight streets.
+Chicago's road rasters are also 1 px wide (median stroke 1 px), so line width is not the difference.
+(`outputs/m22/h2h/gu_arm/sanity/`.)
+
+**Reading:** B2 item 4 gives each learned arm "at least the GPU-hours of TNg pretraining + TNgL fine-tuning, *or more
+if its published recipe needs more*". Gu's published recipe trains 50 epochs per city. The run stopped at 10 because
+the patience rule was applied from the first epoch, so it did not give Gu its recipe. This amendment corrects that.
+It can only help Gu, and it is fixed before any Gu tuning run.
+* **Fine-tuning resumes** from the epoch-10 state (model, optimiser and random state in `last.pt`) and runs **at least
+  50 epochs** (0–49). After that the §4.6 patience rule applies (5 epochs, at most 60).
+* **Validation:** to save GPU time, fold-0 pixel F1 is computed every 5 epochs up to epoch 48 and every epoch from 49
+  on. The checkpoint is still the best fold-0 pixel F1 over the validated epochs, including 0–10 (B2 item 4).
+* Pretraining is not extended (it is our addition for equal data, not part of Gu's recipe).
+* The first run's report and checkpoint are kept (`report_run1.json`, `best_run1.pt`). The sanity check is repeated on
+  the same 3 crops after training. If it fails again, Gu is reported as failing §4.6 and does not enter the comparison
+  (§4.6: "a failure is reported, not hidden").
+* Code: `GU_MIN_EPOCHS` / `GU_VAL_EVERY` in `scripts/m22_gu_arm.py`; defaults leave the earlier behaviour unchanged.
