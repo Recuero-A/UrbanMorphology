@@ -212,10 +212,155 @@ def summary():
     print(json.dumps({a: {t: v for t, v in vals.items()} for a, vals in rows}, indent=0))
 
 
+SHORT = {"dead_end_link_share": "dead ends", "main_link_share": "main-main links", "link_med_m": "link length",
+         "blocks_per_junction": "blocks/junction", "sharp_bends_per_km": "sharp bends", "blocks_ge_min_share": "big blocks"}
+
+
+def ratios(gen, real):
+    """Per composite measure: (gen + floor) / (real + floor), in the composite's order."""
+    from m22_factorial_summary import COMPOSITE, measures
+    g, r = measures(gen), measures(real)
+    return {k: (g[k] + f) / (r[k] + f) for k, f in COMPOSITE.items() if np.isfinite(g[k]) and np.isfinite(r[k])}
+
+
+def worst2(rt):
+    w = sorted(rt.items(), key=lambda kv: -abs(np.log(kv[1])))[:2]
+    return ", ".join(f"{SHORT[k]} {v:.2g}×" if v >= 0.095 else f"{SHORT[k]} {v:.1g}×" for k, v in w)
+
+
+def nearest(sw, real):
+    return min(sw, key=lambda t: abs(np.log((t[1]["shared"]["gen"].get("junctions_per_km2", 0) + 1) /
+                                            (real["junctions_per_km2"] + 1))))
+
+
+def _legend(fig, y=0.025):
+    from matplotlib.lines import Line2D
+    fig.legend(handles=[Line2D([], [], color=MAIN, lw=2.2, label="main road"),
+                        Line2D([], [], color=LOCAL, lw=1, label="local street"),
+                        Line2D([], [], color=PATH, lw=1, ls=(0, (2, 1.5)), label="footpath / stairs"),
+                        Line2D([], [], marker="*", color="w", mec="#111", ms=11, lw=0, label="start point")],
+               loc="lower center", ncol=4, frameon=False, fontsize=10, bbox_to_anchor=(0.5, y))
+
+
+def ranked(sid):
+    """Real streets, then the six methods ordered by matched-density distance (best first), then a table of what the
+    score counts: per method the 6 measures as gen / real, with the two that enter the median boxed."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import Rectangle
+    import m22_h2h as HH
+    inp = HH.inputs(sid)
+    z8, w8, ox, oy = inp["z8"], inp["w8"], inp["ox"], inp["oy"]
+    gr = inp["real"]["vehicular"]["unit_native"]
+    real = inp["rm"]
+    rows = []
+    for arm in ARMS:
+        sw = sweep(arm, sid)
+        if sw:
+            c, br = matched(arm, sid)
+            kb, r = nearest(sw, real)
+            rows.append((c, arm, br, kb, r))
+    rows.sort(key=lambda t: t[0])
+    fig, axs = plt.subplots(2, 4, figsize=(15, 10))
+    fig.subplots_adjust(left=0.01, right=0.99, top=0.85, bottom=0.08, wspace=0.04, hspace=0.24)
+    ax = axs[0, 0]
+    base(ax, z8, w8)
+    draw_graph(ax, np.asarray(gr.nodes, float) - [ox, oy], gr.edges, gr.edge_class)
+    ax.plot(*inp["start"], marker="*", ms=10, color="#ffffff", mec="#111", mew=0.8)
+    ax.set_title(f"Real streets (OpenStreetMap)\n{real['junctions_per_km2']:.0f} junctions/km²\n ", fontsize=9.5)
+    for k, (c, arm, br, kb, r) in enumerate(rows):
+        ax = axs.flat[1 + k]
+        base(ax, z8, w8)
+        g = r["shared"]["graph"]
+        draw_graph(ax, g["nodes"], g["edges"], g["cls"])
+        ax.plot(*inp["start"], marker="*", ms=10, color="#ffffff", mec="#111", mew=0.8)
+        ax.set_title(f"#{k + 1}  {LABEL[arm].split(' (')[0]}  (×{kb:g}): score {c:.2f}{'' if br else ' †'}\n"
+                     f"{r['shared']['gen'].get('junctions_per_km2', 0):.0f} junctions/km²\nworst: "
+                     f"{worst2(ratios(r['shared']['gen'], real))}", fontsize=9,
+                     fontweight="bold" if arm == "ours" else "normal")
+    ax = axs.flat[7]
+    pos = ax.get_position()
+    ax.set_position([pos.x0 + 0.075, pos.y0 + 0.07, pos.width - 0.075, pos.height - 0.07])
+    keys = list(SHORT)
+    M = np.array([[ratios(r["shared"]["gen"], real).get(kk, np.nan) for kk in keys] for _, _, _, _, r in rows])
+    L_ = np.abs(np.log(M))
+    ax.imshow(np.minimum(L_, 2.3), cmap="Oranges", vmin=0, vmax=2.6, aspect="auto")
+    for i in range(M.shape[0]):
+        order = np.argsort(L_[i])
+        for j in range(M.shape[1]):
+            v = M[i, j]
+            ax.text(j, i, f"{v:.2g}×" if v >= 0.095 else f"{v:.1g}×", ha="center", va="center", fontsize=7.5,
+                    color="#111" if L_[i, j] < 1.4 else "white")
+        for j in order[2:4]:
+            ax.add_patch(Rectangle((j - 0.5, i - 0.5), 1, 1, fill=False, ec="#1f3a68", lw=1.8))
+    ax.set_xticks(range(len(keys)))
+    ax.set_xticklabels([SHORT[kk] for kk in keys], rotation=35, ha="right", fontsize=8)
+    ax.set_yticks(range(len(rows)))
+    ax.set_yticklabels([f"#{i + 1} {LABEL[a].split(' (')[0]}" for i, (_, a, _, _, _) in enumerate(rows)], fontsize=8)
+    ax.set_title("Generated / real per measure\n(1× = like real; boxed = used by the median)", fontsize=9)
+    fig.suptitle(f"Tuning town {sid}: methods ordered by realism score (best first)", fontsize=13, y=0.982)
+    fig.text(0.5, 0.928, "Score = median over 6 street measures of |log(generated / real)| at matched density (lower "
+             "is closer). The median uses only the 3rd and 4th worst measures,\nso the two worst measures of a method do "
+             "not count. Panels show the run nearest the real density, after the shared guarantee pass. † = density "
+             "not reached.", ha="center", fontsize=9, color="#444", va="center", linespacing=1.4)
+    _legend(fig)
+    fig.text(0.99, 0.005, "Training town (folds 1-4). Baselines were tuned on this town; ours was not.", ha="right",
+             fontsize=8, color="#666")
+    OUT.mkdir(parents=True, exist_ok=True)
+    f = OUT / f"ranked_{sid}.png"
+    fig.savefig(f, dpi=130)
+    print(f)
+
+
+def ours_sweep(sid):
+    """Real streets and ours at its five density settings on the same town."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    import m22_h2h as HH
+    inp = HH.inputs(sid)
+    z8, w8, ox, oy = inp["z8"], inp["w8"], inp["ox"], inp["oy"]
+    gr = inp["real"]["vehicular"]["unit_native"]
+    real = inp["rm"]
+    fig, axs = plt.subplots(2, 3, figsize=(15, 10))
+    fig.subplots_adjust(left=0.01, right=0.99, top=0.86, bottom=0.08, wspace=0.03, hspace=0.17)
+    ax = axs[0, 0]
+    base(ax, z8, w8)
+    draw_graph(ax, np.asarray(gr.nodes, float) - [ox, oy], gr.edges, gr.edge_class, lw=0.8)
+    ax.plot(*inp["start"], marker="*", ms=12, color="#ffffff", mec="#111", mew=0.8)
+    ax.set_title(f"Real streets (OpenStreetMap)\n{real['junctions_per_km2']:.0f} junctions/km²", fontsize=10.5)
+    c, br = matched("ours", sid)
+    for k, (kb, r) in enumerate(sweep("ours", sid)):
+        ax = axs.flat[1 + k]
+        base(ax, z8, w8)
+        g = r["shared"]["graph"]
+        draw_graph(ax, g["nodes"], g["edges"], g["cls"], lw=0.8)
+        ax.plot(*inp["start"], marker="*", ms=12, color="#ffffff", mec="#111", mew=0.8)
+        gen = r["shared"]["gen"]
+        ax.set_title(f"Ours, density ×{kb:g}: {gen.get('junctions_per_km2', 0):.0f} junctions/km², "
+                     f"{gen.get('km', 0):.0f} km; score {r['shared']['composite']:.2f}\n"
+                     f"main roads {r['info'].get('mains_km', 0):.1f} km; worst: {worst2(ratios(gen, real))}",
+                     fontsize=10)
+    fig.suptitle(f"Our generator (frozen) at its five density settings: tuning town {sid}", fontsize=13, y=0.982)
+    fig.text(0.5, 0.928, f"Score = median over 6 measures of |log(generated / real)| for that run (lower is closer). "
+             f"At the real density ({real['junctions_per_km2']:.0f} junctions/km²) the interpolated score is {c:.2f}"
+             f"{'' if br else ' (real density not reached: nearest setting)'}.\nAfter block closure and the guarantee "
+             f"pass.", ha="center", fontsize=9.5, color="#444", va="center", linespacing=1.4)
+    _legend(fig)
+    OUT.mkdir(parents=True, exist_ok=True)
+    f = OUT / f"ours_sweep_{sid}.png"
+    fig.savefig(f, dpi=130)
+    print(f)
+
+
 if __name__ == "__main__":
     a = sys.argv[1:]
     if a and a[0] == "summary":
         summary()
+    elif a and a[0] in ("ranked", "sweep"):
+        for s_ in a[1:] or ["DUC_1539", "UC_4340", "DUC_2328", "DUC_1397", "DUC_7831", "DUC_2524"]:
+            (ranked if a[0] == "ranked" else ours_sweep)(s_)
     else:
         for s in (a[1:] if a else []) or ["DUC_1539", "UC_4340"]:
             gallery(s)

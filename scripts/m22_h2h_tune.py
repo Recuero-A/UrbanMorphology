@@ -46,9 +46,14 @@ def towns():
 GRIDS2 = ROOT / "configs" / "m22_h2h_grids2.json"      # arms declared after the first freeze (amendment F)
 
 
+GRIDS_OURS = ROOT / "configs" / "m22_h2h_grids_ours.json"   # ours' equal tuning (amendment H)
+
+
 def grid(arm):
+    if arm == "ours":
+        return {k: v for k, v in json.loads(GRIDS_OURS.read_text()).items() if not k.startswith("_")}
     G = json.loads(GRIDS.read_text())
-    return G[arm] if arm in G else json.loads(GRIDS2.read_text())[arm]
+    return G[arm] if arm in G else {k: v for k, v in json.loads(GRIDS2.read_text())[arm].items()}
 
 
 def rfile(arm, sid, seed, knob, cfg):

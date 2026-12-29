@@ -358,7 +358,7 @@ def run(job):
                 q.append(pp)
         ct = np.array(q).reshape(-1, 2)
         ct_source += "; projected onto the hexagon border, 24 m inside"
-    P = MR.MainParams(max_drive_grade=cap)
+    P = MR.MainParams(max_drive_grade=cap, **S.get("main_params", {}))   # main_params: ours' equal tuning (amendment H)
     start = None
     if S.get("start") == "mirror":
         tg, _ = MR.built_targets(dens, np.ones_like(dens, bool), P)

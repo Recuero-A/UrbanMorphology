@@ -113,8 +113,8 @@ flagged. (3) Gu 2024 reproduction: the junction-fed model reproduced (F1 0.727 v
 leak-free model is below published performance (0.094 vs 0.167; labelled, kept in). (4) **Pictures of every frozen
 method on the 6 tuning towns** (`outputs/m22/h2h/gallery/`; descriptive, not a test): on matched-density realism,
 **ours ranks 5th of 6** there (median 0.52 vs Galin P 0.25; the baselines were tuned on these towns, ours was not).
-Most of the gap is one measure: ours has about a third of the real share of links between main roads. Whether ours gets
-the same tuning budget before the development run is an open decision. (5) **Remaining Task A methods:** rule infill (ours' main
+Most of the gap is one measure: ours has about a third of the real share of links between main roads. **Ours now gets the same tuning
+budget** (amendment H, authorised 29 Dec: 12 settings incl. street-shape controls and main-road settings). The composite's median ignores each method's two worst measures (Galin P's jagged streets: sharp bends 8–11× real), and its main-to-main measure rewards fragmented main roads; whether to add secondary scores is open. (5) **Remaining Task A methods:** rule infill (ours' main
 roads + M21's rule-based local streets), the Emilien-style hierarchy (M21's procedural hierarchy, ported) and NTG-style
 (terrain-blind turtle, fine-tuned on folds 1–4) are built, smoke-tested on two non-tuning towns and declared (protocol
 amendment F) before any tuning; tuning of the first two is running; NTG-style fine-tunes on the server CPU, as TNgL did. **Gu 2024** is declared (amendment G) and retraining on the lab GPUs (pretraining started 29 Dec 02:05 UTC; budget ≥ 8.8 h, the time TNg + TNgL took).

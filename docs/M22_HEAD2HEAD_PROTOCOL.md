@@ -508,3 +508,50 @@ options, so the trained model does not depend on it.
 * **Checkpoint-rule concern (not a change):** without the junction input, pixel F1 is close to what independent
   placement at the same road share gives (reproduction, 28 Dec). The B2 rule stays, and the validation road share is
   logged beside F1 every epoch.
+
+## 16. Amendment H: ours gets the same tuning budget as each baseline (29 Dec 2026; authorised by the user; committed before any of these runs)
+
+**Why, and when.** §4.3 froze ours on 28 Dec, and §4.5 then gave every baseline up to 12 configurations on the 6 tuning
+towns. On those towns ours ranked 5th of 6 on the composite (docs/M22_LOG.md, "Pictures of the frozen Task A arms",
+29 Dec). This amendment gives ours the same budget and the same rules. It is written **after** that result was seen,
+and the grid aims at the weaknesses it showed (few links between main roads, sharp bends, few large blocks); both facts
+are stated in the paper. It uses only training towns, before any development-town run (D8).
+* **Grid** (`configs/m22_h2h_grids_ours.json`; C1 = the frozen generator). Street-shape settings are user controls of
+  our API (`m22_hier.SHAPE`). The recommended set is bend limit 60°, switchbacks, minimum leg 40 m and minimum block
+  2,500 m². Main-road settings are fields of `MainParams`.
+
+  | Config | Change from C1 |
+  |---|---|
+  | C2 | street-shape controls at the recommended values |
+  | C3 | bend limit 60° only |
+  | C4 | minimum block 2,500 m² only |
+  | C5 | main-road loops at network detour > 1.3 (C1 1.6) |
+  | C6 | more main-road spines: one per 0.15 km² of built-up cluster (C1 0.3), up to 24 targets (C1 12) |
+  | C7 | C5 + C6 |
+  | C8 | main roads also to smaller built-up clusters (smoothed share ≥ 0.08; C1 0.15) |
+  | C9 | C2 + C5 |
+  | C10 | C2 + C6 |
+  | C11 | C2 + C7 |
+  | C12 | C2 + C7 + C8 |
+
+* **Procedure:** identical to D4–D6:
+  * stage 1: every configuration at ×1, seed 1, on the 6 tuning towns (C1 already run);
+  * stage 2: the top 3 at the other four settings;
+  * selection by the matched-density composite;
+  * D6 eligibility and failure rules;
+  * the D3 bracketing check, with **one widening (knob²) allowed for ours too**, which §4.3 had denied.
+* **Code** (default path unchanged; C1 records stay valid):
+  * `m22_e3.run` passes a setting's `main_params` to `MainParams`;
+  * `m22_h2h.run_ours` takes the configuration's `shape_cfg` / `main_params`;
+  * `m22_h2h_tune.grid` reads the grid above.
+
+  These change the sha256 of `scripts/m22_e3.py` and `scripts/m22_h2h.py`.
+* **Smoke check** on DUC_10663 (non-tuning; ×1). C2 and C12 run.
+
+  | Config | Main roads | Main-to-main link share |
+  |---|---|---|
+  | C1 | 1.6 km | 0 |
+  | C12 | 7.8 km | 0.53 |
+
+* **Frozen once selected:** the selected configuration replaces C1 as "ours" in every later run. "Ours (frozen 28 Dec
+  + E)" stays reported beside it as a secondary arm.

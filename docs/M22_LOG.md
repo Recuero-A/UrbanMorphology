@@ -2280,3 +2280,25 @@ matching the road share. The rule stays as B2 fixed it, and the validation road 
 epoch.
 
 Grid, knob and runner: protocol §15 (amendment G), committed before any Gu tuning run.
+
+## How the composite treats the baselines' noise, and the main-to-main measure (29 Dec 2026; post hoc reading)
+
+Prompted by the user's question (the Galin-style networks look noisy; was that counted?). `scripts/m22_h2h_gallery.py`
+gained `ranked` (methods ordered by score per tuning town, with a generated / real table per measure) and `sweep`
+(ours at its five settings): `outputs/m22/h2h/gallery/ranked_*.png`, `ours_sweep_*.png`.
+* **The noise is measured but drops out of the median.** Galin P's jagged streets show up as sharp bends of 7.8–11×
+  real on the tuning towns, its worst measure everywhere. The composite is the median of 6 |log ratios|, i.e. the mean
+  of the 3rd and 4th, so a method's two worst measures never count. Galin P is far off on 2 measures (sharp bends, big
+  blocks) and close on 4. Ours is far off on 3 (main-to-main links, sharp bends, big blocks).
+* **The main-to-main measure rewards fragmented main roads.** It is the share of local street length in local-only
+  pieces touching ≥ 2 different main *segments*, where a segment is a chain of main edges between main junctions
+  (`m22_hier.added_measures`, `main_segments`). Our main stage builds one or two long, continuous main roads that seldom
+  meet, so all side streets hang off one segment and the measure is near 0. For class-less arms the B2 class rule
+  labels scattered high-betweenness pieces as main roads (many short segments, visible in the pictures), and they reach
+  1.1–1.7× real. This favours fragmented main roads over coherent ones, which is not what it was meant to capture.
+* **Standing:** the individual measures follow the street-network literature (dead-end share, link length, block sizes,
+  bends). The aggregation (median |log ratio| over these 6) and the main-to-main definition are our own, pre-registered
+  on 28 Dec. No change to the primary is made here. Whether to add secondary scores, or to amend the primary before the
+  development run, is put to the user.
+* Runs of rule infill / Emilien-style stage 1 started after 29 Dec ~02:30 UTC record a different md5 for
+  `m22_h2h.py` / `m22_e3.py` (amendment H plumbing, synced to the server). Their code paths are unchanged.

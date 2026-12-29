@@ -40,6 +40,7 @@ L, W, CAP, MAX_PATH = 2048.0, 512.0, 0.12, 0.35
 TUNING = ROOT / "configs" / "m22_h2h_tuning_towns.txt"
 VEC_SUMMARY = ROOT / "outputs" / "m22" / "h2h" / "vectorise_check" / "summary.json"
 GRIDS = ROOT / "configs" / "m22_h2h_grids.json"         # amendment D2: tuning configurations per arm (C1 = default)
+GRIDS_OURS = ROOT / "configs" / "m22_h2h_grids_ours.json"   # amendment H: ours' 12 configurations (C1 = frozen)
 # default knob per arm (the arm's published / prior default); the 5 density settings are fixed in the tuning phase
 DEFAULT_KNOB = {"ours": 1.0, "galin_P": 1.0, "tracer": 1.0, "learned_A0": 1.0, "lcp": 1.0, "citygen": 1.0}
 NATIVE_CLASSES = {"ours": True, "galin_P": False, "tracer": False, "learned_A0": True, "lcp": False, "citygen": True}
@@ -64,9 +65,10 @@ def result_file(arm, sid, seed, knob, cfg="C1"):
 def grid_params(arm, cfg):
     """Parameters of configuration ``cfg`` of ``arm`` (amendment D2): C1 = {} (the arm's default), others list only
     what differs from C1. Unknown configurations are refused."""
-    if arm == "ours":
-        assert cfg == "C1", "ours is frozen (protocol 4.3)"
-        return {}
+    if arm == "ours":                                   # amendment H: ours gets the same tuning budget
+        if cfg == "C1":
+            return {}
+        return dict(json.loads(GRIDS_OURS.read_text())[cfg])
     G = json.loads(GRIDS.read_text()) if GRIDS.exists() else {}
     if cfg == "C1" and cfg not in G.get(arm, {}):
         return {}
@@ -559,9 +561,10 @@ ARMS = {"galin_P": arm_galin_P, "tracer": arm_tracer, "learned_A0": arm_learned_
         "citygen": arm_citygen}
 
 
-def run_ours(sid, seed, knob):
+def run_ours(sid, seed, knob, cfg="C1", shape_cfg=None, main_params=None):
     """Our generator through m22_e3.run (closure arm, default pass variant) with connect_to = none and the density
-    paint multiplied by knob (clipped to 1); returns the E3 record."""
+    paint multiplied by knob (clipped to 1); returns the E3 record. cfg != C1 (amendment H): street-shape controls
+    (shape_cfg -> m22_hier.SHAPE) and main-road parameters (main_params -> MainParams)."""
     import m22_e3 as E3
     import m22_hier as H
     E3.OUT = OUT / "ours_e3"
@@ -569,8 +572,12 @@ def run_ours(sid, seed, knob):
     H.border_crossings = lambda real, ox, oy: np.zeros((0, 2))          # Task A: no real streets
     base_paint = E3.paint
     E3.paint = lambda d, X, mode: np.minimum(1.0, float(mode) * d) if isinstance(mode, (int, float)) else base_paint(d, X, mode)
-    name = f"h2hA_k{knob:g}"
+    name = f"h2hA_k{knob:g}" if cfg == "C1" else f"h2hA_{cfg}_k{knob:g}"
     E3.SETTINGS[name] = {"dens": float(knob)}
+    if shape_cfg:
+        E3.SETTINGS[name]["shape_cfg"] = dict(shape_cfg)
+    if main_params:
+        E3.SETTINGS[name]["main_params"] = dict(main_params)
     T = E3.towns()
     if sid not in T:
         T = {**T, sid: "tuning" if sid in tuning_towns() else "E2"}
@@ -594,7 +601,7 @@ def run(arm, sid, seed, knob, cfg="C1"):
     t0 = time.time()
     inp = inputs(sid)
     if arm == "ours":
-        e3 = run_ours(sid, seed, knob)
+        e3 = run_ours(sid, seed, knob, cfg, **prm)
         v = e3["variants"]["default"]
         clo = v["closure"]
         clo["composite"] = comp(clo["gen"], inp["rm"])

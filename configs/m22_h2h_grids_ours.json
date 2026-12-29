@@ -1,0 +1,95 @@
+{
+ "_doc": "Ours' equal tuning grid (protocol \u00a716, amendment H; declared 29 Dec 2026 after the tuning-town pictures, before any of these runs). C1 = the frozen generator. shape_cfg -> m22_hier.SHAPE (street-shape controls, user controls of our API); main_params -> urbanmorph.graphs.main_roads.MainParams.",
+ "C1": {},
+ "C2": {
+  "shape_cfg": {
+   "max_bend": 60.0,
+   "switchbacks": true,
+   "min_leg": 40.0,
+   "min_block": 2500.0
+  }
+ },
+ "C3": {
+  "shape_cfg": {
+   "max_bend": 60.0
+  }
+ },
+ "C4": {
+  "shape_cfg": {
+   "min_block": 2500.0
+  }
+ },
+ "C5": {
+  "main_params": {
+   "loop_ratio": 1.3
+  }
+ },
+ "C6": {
+  "main_params": {
+   "km2_per_spine_target": 0.15,
+   "max_targets": 24
+  }
+ },
+ "C7": {
+  "main_params": {
+   "loop_ratio": 1.3,
+   "km2_per_spine_target": 0.15,
+   "max_targets": 24
+  }
+ },
+ "C8": {
+  "main_params": {
+   "cluster_min_share": 0.08
+  }
+ },
+ "C9": {
+  "shape_cfg": {
+   "max_bend": 60.0,
+   "switchbacks": true,
+   "min_leg": 40.0,
+   "min_block": 2500.0
+  },
+  "main_params": {
+   "loop_ratio": 1.3
+  }
+ },
+ "C10": {
+  "shape_cfg": {
+   "max_bend": 60.0,
+   "switchbacks": true,
+   "min_leg": 40.0,
+   "min_block": 2500.0
+  },
+  "main_params": {
+   "km2_per_spine_target": 0.15,
+   "max_targets": 24
+  }
+ },
+ "C11": {
+  "shape_cfg": {
+   "max_bend": 60.0,
+   "switchbacks": true,
+   "min_leg": 40.0,
+   "min_block": 2500.0
+  },
+  "main_params": {
+   "loop_ratio": 1.3,
+   "km2_per_spine_target": 0.15,
+   "max_targets": 24
+  }
+ },
+ "C12": {
+  "shape_cfg": {
+   "max_bend": 60.0,
+   "switchbacks": true,
+   "min_leg": 40.0,
+   "min_block": 2500.0
+  },
+  "main_params": {
+   "loop_ratio": 1.3,
+   "km2_per_spine_target": 0.15,
+   "max_targets": 24,
+   "cluster_min_share": 0.08
+  }
+ }
+}
