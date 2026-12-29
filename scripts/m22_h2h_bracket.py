@@ -64,19 +64,23 @@ def real(workers):
                       "P90": float(np.percentile(v, 90))}))
 
 
-def check():
+def check(arms=None, widened=None, out="bracketing.json"):
+    """Default call: the five first-frozen arms + ours (as on 29 Dec). With arms / widened / out: the arms declared or
+    re-tuned later (amendments F, G, H), written to their own file so bracketing.json keeps the frozen record."""
     import m22_h2h_tune as T
+    widened = WIDENED if widened is None else set(widened)
     rows = list(csv.DictReader((OUT / "folds1to4_real.csv").open()))
     v = np.array([float(r["junctions_per_km2"]) for r in rows])
     p10, p90 = float(np.percentile(v, 10)), float(np.percentile(v, 90))
     res = {"folds1to4_towns": len(v), "P10": p10, "P90": p90, "arms": {}}
-    arms = ARMS + (["ours"] if (OUT / "ours").exists() else [])
+    default = arms is None
+    arms = (ARMS + (["ours"] if (OUT / "ours").exists() else [])) if default else list(arms)
     for arm in arms:
-        if arm == "ours":
+        if arm == "ours" and (default or not (OUT / "selection_ours.json").exists()):
             cfg = "C1"
         else:
             cfg = json.loads((OUT / f"selection_{arm}.json").read_text())["winner"]
-        knobs = KNOBS_W if arm in WIDENED else T.KNOBS
+        knobs = KNOBS_W if arm in widened else T.KNOBS
         per_knob, missing = {}, []
         for k in knobs:
             vals = []
@@ -94,7 +98,7 @@ def check():
             continue
         lo = float(np.nanmedian(per_knob[f"{min(knobs):g}"]))
         hi = float(np.nanmedian(per_knob[f"{max(knobs):g}"]))
-        res["arms"][arm] = {"cfg": cfg, "knobs": list(knobs), "widened": arm in WIDENED, "median_lowest": lo, "median_highest": hi, "low_ok": lo <= p10,
+        res["arms"][arm] = {"cfg": cfg, "knobs": list(knobs), "widened": arm in widened, "median_lowest": lo, "median_highest": hi, "low_ok": lo <= p10,
                             "high_ok": hi >= p90, "spans": lo <= p10 and hi >= p90,
                             "per_knob": {k: [None if not np.isfinite(x) else round(x, 2) for x in vv]
                                          for k, vv in per_knob.items()},
@@ -102,7 +106,7 @@ def check():
     res["failed_runs"] = {a: [f"{t} x{k}" for k, vv in d.get("per_knob", {}).items() for t, x in zip(T.towns(), vv)
                               if x is None or (isinstance(x, float) and not np.isfinite(x))]
                           for a, d in res["arms"].items()}
-    (OUT / "bracketing.json").write_text(json.dumps(res, indent=1))
+    (OUT / out).write_text(json.dumps(res, indent=1))
     print(json.dumps({a: {k: d.get(k) for k in ("cfg", "median_lowest", "median_highest", "spans",
                                                  "share_folds1to4_inside", "missing")}
                       for a, d in res["arms"].items()} | {"P10": p10, "P90": p90}, indent=1))
@@ -115,3 +119,8 @@ if __name__ == "__main__":
         real(int(a[1]) if len(a) > 1 else 4)
     elif a[0] == "check":
         check()
+    elif a[0] == "check2":                       # check2 OUT ARM ... [--widened ARM ...]
+        rest = a[2:]
+        w = rest[rest.index("--widened") + 1:] if "--widened" in rest else []
+        arms_ = rest[:rest.index("--widened")] if "--widened" in rest else rest
+        check(arms_, w, a[1])

@@ -2335,3 +2335,21 @@ All runs done (ours 72 incl. the existing C1; rule infill and Emilien-style 72 +
   top 3 is partly chance, as for the baselines.
 * Stage 2 (top 3 × 4 settings × 6 towns): ours started 03:23 UTC (72 runs); rule infill and Emilien-style started
   04:02 UTC (144 runs).
+
+## Ours' equal tuning: stage 2, selection and widening (29 Dec 2026)
+
+Stage 2 done (04:17 UTC, 72 runs, no failure). Matched-density selection (D4b, mean over the 6 tuning towns):
+
+| Configuration | Mean | Per town (DUC_1539, DUC_2524, DUC_2328, UC_4340, DUC_7831, DUC_1397) | Real density not reached |
+|---|---|---|---|
+| **C4 (minimum block 2,500 m²)** | **0.346** | 0.14, 0.33, 0.76, 0.33, 0.32, 0.19 | DUC_1539, DUC_2524 |
+| C6 (more main-road spines) | 0.493 | 0.47, 0.54, 0.81, 0.25, 0.50, 0.39 | — |
+| C7 (C5 + C6) | 0.522 | 0.59, 0.50, 0.71, 0.41, 0.36, 0.55 | DUC_2524 |
+
+For comparison, frozen C1 had a mean of 0.54 (median 0.52). **Winner: C4**, the minimum-block street-shape control
+alone; the main-road settings did not win.
+
+**Bracketing (D3), C4:** the median over towns runs from 8.6 junctions/km² at ×0.5 to 77.5 at ×2, so it does not span
+26.3–148.4 (54 % of folds 1–4 towns inside; C1 reached 103.3). As amendment H allows, ours is **widened once** (knob²:
+×0.25 / 0.5625 / 1 / 2.25 / 4). The 24 runs of C4 at the four new settings start now; the result is frozen whatever it
+is (`outputs/m22/h2h/tuning/bracketing_H.json`).
