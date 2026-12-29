@@ -2497,3 +2497,9 @@ Still to freeze before the development run (D8): Gu 2024 and NTG-style (both tra
 * **No development result is read before the analysis is fixed.** Whether to add further secondary scores (the mean
   and the worst of the six log ratios, and a corrected main-to-main measure) is open with the user. Until it is
   decided, only completion and failure counts are looked at, never composites or measures.
+* **Analysis code fixed before any development result was read** (`scripts/m22_h2h_dev.py analyse`; the rules are in
+  its docstring). Choices made now: per-measure |log ratios| are matched to the real density the same way as the
+  composite (for the registered secondary count). Holm keeps amendment B2's 11-contrast family, with contrasts not
+  available counted as p = 1: Gu 2024 (failed §4.6) and the 2 Task B contrasts until they run. That is conservative,
+  because later Task B p-values can only loosen the Task A thresholds. The plumbing was tested on the 6 tuning towns'
+  tuning records. These are training towns that every arm was tuned on, so that test is not a result.
