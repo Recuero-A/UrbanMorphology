@@ -126,7 +126,8 @@
    103.29
   ],
   "spans": false,
-  "share_folds1to4_inside": 0.73
+  "share_folds1to4_inside": 0.73,
+  "role_after_H": "secondary arm 'ours (frozen 28 Dec + E)' (protocol \u00a716)"
  },
  "sha256": {
   "scripts/m22_h2h.py": "6133cc30e6bccff343e4992ccc45c48da9706ac4c31e004085f17b9efbec55b9",
@@ -139,5 +140,39 @@
   "scripts/m22_hier.py": "1e452b63bbd86d9aafd1d585d2a7a0cda83a7199da61d8fe7a383a0a3e0e98b1",
   "scripts/m22_e3.py": "d8ae42f7cc01fb926bffc288847277d1747adbf99d635b1d18e12ed0254dfc49",
   "configs/m22_h2h_grids.json": "7295c608c12d6cddfe0092c740b6248903ebb66360dc073c37ca5a76950651e4"
+ },
+ "ours_tuned": {
+  "frozen_utc": "2026-12-29T04:55:33Z",
+  "frozen_by": "protocol \u00a716 (amendment H): same tuning budget as each baseline; primary 'ours' from here on",
+  "cfg": "C4",
+  "params": {
+   "shape_cfg": {
+    "min_block": 2500.0
+   }
+  },
+  "knobs": [
+   0.25,
+   0.5625,
+   1.0,
+   2.25,
+   4.0
+  ],
+  "widened": true,
+  "selection": "outputs/m22/h2h/tuning/selection_ours.json (matched-density mean 0.346)",
+  "median_junctions_lowest_highest": [
+   4.43,
+   95.77
+  ],
+  "spans": false,
+  "share_folds1to4_inside": 0.694,
+  "bracketing": "outputs/m22/h2h/tuning/bracketing_H.json",
+  "sha256": {
+   "scripts/m22_h2h.py": "14131247ae7b2cdbb8fb328d644bc01a94b7fefb39fc9d9951be4cebf9fb59dd",
+   "scripts/m22_e3.py": "a7ce807ddc09e7379d9a374304a1a7d2223344ea22bfbd2d88c4ee119943f7e3",
+   "scripts/m22_hier.py": "1e452b63bbd86d9aafd1d585d2a7a0cda83a7199da61d8fe7a383a0a3e0e98b1",
+   "src/urbanmorph/graphs/main_roads.py": "ed7e93880603897e7f1d01a9c3d8fa79f124b471d6130a1156cbf4e95370def0",
+   "configs/m22_h2h_grids_ours.json": "6fe870efc57bbf931ec09083b78493b87867a007d8bedbc0bf4117bd26cf8b38",
+   "scripts/m22_h2h_arms2.py": "e0114efb0ef650892905f970af556b4c7627d8d801bc4b473d4af1b3526de3ac"
+  }
  }
 }

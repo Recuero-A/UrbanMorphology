@@ -2353,3 +2353,10 @@ alone; the main-road settings did not win.
 26.3–148.4 (54 % of folds 1–4 towns inside; C1 reached 103.3). As amendment H allows, ours is **widened once** (knob²:
 ×0.25 / 0.5625 / 1 / 2.25 / 4). The 24 runs of C4 at the four new settings start now; the result is frozen whatever it
 is (`outputs/m22/h2h/tuning/bracketing_H.json`).
+
+**Widening result and freeze (29 Dec, 04:55 UTC).** All 24 widened runs done, no failure. Ours C4 runs from 4.4 to 95.8
+junctions/km² (median over towns, ×0.25 → ×4), so it still does not span: the top is short of 148.4, with 69 % of
+folds 1–4 towns inside (54 % before widening). Our density control saturates: the knob multiplies the built-up paint,
+which is capped at 1. **Ours is frozen** as C4 with the widened settings (`configs/m22_h2h_frozen_taskA.json`,
+"ours_tuned"; server and Mac sha256 identical). Per amendment H, "ours (frozen 28 Dec + E)" stays as a secondary arm.
+Densest towns are compared at our ×4 setting, flagged, as for the other arms that miss an end.
