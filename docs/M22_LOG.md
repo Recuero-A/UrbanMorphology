@@ -2425,3 +2425,25 @@ Still to freeze before the development run (D8): Gu 2024 and NTG-style (both tra
   about 8.5–9 h on the 4 GPUs.
 * Fine-tuning resumed 29 Dec ~07:00 UTC (PID 17098, GPUs 0–3). The first attempt failed at once on a resume bug: the
   saved random state was loaded onto the GPU. The fix moves it to the CPU before restoring; it is the same state.
+
+## NTG-style: training result and §4.6 sanity check (29 Dec 2026)
+
+* **Training** (amendment F4; server CPU, 4 threads, nice 19): fine-tuned from N0_s0 on the TNgL folds 1–4 windows
+  (1,601 train / 485 fold-0 validation windows). Stopped by the declared rule (patience 5 on fold-0 validation NLL)
+  after 26 epochs. Best epoch 21: validation NLL 89.85 per tile (epoch 1: 112.76). 27,700 s = 7.69 h, so 1.11 h of
+  the 8.80 h budget is unused (reported, as F4 requires). The training NLL was still falling slowly over the last 5
+  epochs (0.42 → 0.40 per node) while validation NLL stopped improving: the start of overfitting, not undertraining.
+  Checkpoint `checkpoints/m22/NTG_s0/best.pt`, md5 `4b7a257179b80890dc8e9a34a98c926d`.
+* **Sanity check** (`scripts/m22_ntg_sanity.py`; same 3 folds 1–4 towns as the Gu check, fixed before any NTG sample):
+  * NLL per tile on these towns' windows (the trainer's fixed evaluation: symmetries 0 and 4, seed 999), NTG vs the
+    pretrained N0_s0: DUC_10663 148.0 vs 209.5; UC_1478 227.5 vs 249.5; DUC_1207 32.2 vs 65.7; pooled (52 windows)
+    185.4 vs 215.1. No worse on every town: **passes**.
+  * Samples (Task A crop, C1, ×1, seed 1): connected street grids with junctions and blocks: **passes**. Figure
+    `outputs/m22/h2h/ntg_sanity/ntg_sanity.png`.
+  * Disclosed property, expected from the declared design: NTG-style gets no terrain, no water, no start point and no
+    built-up input (F4, D1), so with the same seed it draws **the same graph in every town**, crossing rivers and steep
+    slopes. Only the shared pass sees the town. As generated it has 828–1,164 edges over the 12 % cap and 66 separate
+    pieces. After the shared pass the composite is 0.33 / 0.46 / 1.37 and junctions/km² 50 / 32 / 1 (real 92 / 98 /
+    33). On the steep town DUC_1207 almost nothing survives the pass.
+* NTG-style therefore enters tuning: stage 1 (12 configurations, grids2) on the 6 tuning towns, then stage 2,
+  selection, bracketing and freeze, as F5.
