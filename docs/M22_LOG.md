@@ -2451,3 +2451,11 @@ Still to freeze before the development run (D8): Gu 2024 and NTG-style (both tra
   0.496, C11 0.537, C7 0.593, C9 0.649, C2 0.711, C8 0.740, C3 0.953, C10 1.050, C4 1.102, C6 1.586, C5 1.593, C12
   2.175. Every lower-temperature or top-k setting collapses the network (median 0.5–9 junctions/km² after the pass), and
   so does switching the structure head off (C12). Finalists C1, C11 and C7; stage 2 (72 runs) launched.
+* **NTG-style stage 2 and freeze** (144 runs in all, no crashes; 11:29 UTC). C1 and C7 are ineligible by D6: their
+  shared-pass output was empty in 4 and 3 runs (C1: DUC_1539, DUC_2328, DUC_2524 at ×0.5 and DUC_2524 at ×2; C7:
+  DUC_2328 ×2, DUC_2524 ×0.5 and ×2). Winner **C11** (SMC, 4 particles, network potentials only, temperature 0.5):
+  matched-density mean 0.512 (C1 0.568, C7 0.620, both reported). Bracketing check passes without widening: median
+  7.8 → 159.1 junctions/km² (range 26.3–148.4), 88 % of folds 1–4 towns inside. **Frozen** (`configs/m22_h2h_frozen_taskA.json`,
+  "arms_F" → "ntg"; checkpoint sha256 f63b75da…; server and Mac code identical).
+* Task A arms frozen: 9 (ours, least-cost paths, A0, Galin P, citygen, tracer, Emilien-style, rule infill, NTG-style).
+  Still open before the development run (D8): Gu 2024 (amendment G2 training, then the repeated sanity check).

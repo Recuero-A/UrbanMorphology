@@ -237,6 +237,57 @@
    "configs/m22_h2h_rho_c.json": "38b0fa8c8cbfcaa8fe04a2bea3f8865d28392156f5b30a03dbe8cd223da95768",
    "src/urbanmorph/graphs/main_roads.py": "ed7e93880603897e7f1d01a9c3d8fa79f124b471d6130a1156cbf4e95370def0"
   },
-  "bracketing": "outputs/m22/h2h/tuning/bracketing_F.json"
+  "bracketing": "outputs/m22/h2h/tuning/bracketing_F.json",
+  "ntg": {
+   "frozen_utc": "2026-12-29T11:30:12Z",
+   "cfg": "C11",
+   "params": {
+    "preset": "smc",
+    "network": true,
+    "temperature": 0.5
+   },
+   "knobs": [
+    0.5,
+    0.75,
+    1.0,
+    1.5,
+    2.0
+   ],
+   "widened": false,
+   "flag": "",
+   "median_junctions_lowest_highest": [
+    7.82,
+    159.07
+   ],
+   "spans": true,
+   "share_folds1to4_inside": 0.883,
+   "stage2_mean": {
+    "C11": 0.512,
+    "C1": 0.568,
+    "C7": 0.62
+   },
+   "ineligible_finalists": {
+    "C1": [
+     "DUC_1539 x0.5",
+     "DUC_2328 x0.5",
+     "DUC_2524 x0.5",
+     "DUC_2524 x2"
+    ],
+    "C7": [
+     "DUC_2328 x2",
+     "DUC_2524 x0.5",
+     "DUC_2524 x2"
+    ]
+   },
+   "checkpoint": "checkpoints/m22/NTG_s0/best.pt (lab server)",
+   "sha256": {
+    "checkpoints/m22/NTG_s0/best.pt": "f63b75daf33151bc7cdaad89ef48d099e662489e785553d7b982762c90289a4a",
+    "scripts/m22_ntg_train.py": "c3cc98caa84802b6c9d99574e2e06c6ca6c0dcd19f85ebd8a5ed060141a3b296",
+    "configs/m22_ntg.toml": "6aaa3cdf2d47b72af9c06d50f60be99f7934256e305d3e2fbbf66a1781eed881",
+    "configs/m13_potentials/TN.json": "6784b69162893f9637b795f58597583a99fb136ae319e3806ada3c486365bfd4",
+    "scripts/m22_h2h_tune.py": "40e81c04a0a63610aba509593a21f6cff4bd23610f5ea4067855c0d4acf3ff65"
+   },
+   "bracketing": "outputs/m22/h2h/tuning/bracketing_ntg.json"
+  }
  }
 }
