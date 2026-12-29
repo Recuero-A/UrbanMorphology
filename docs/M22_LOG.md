@@ -2302,3 +2302,17 @@ gained `ranked` (methods ordered by score per tuning town, with a generated / re
   development run, is put to the user.
 * Runs of rule infill / Emilien-style stage 1 started after 29 Dec ~02:30 UTC record a different md5 for
   `m22_h2h.py` / `m22_e3.py` (amendment H plumbing, synced to the server). Their code paths are unchanged.
+
+## NTG-style fine-tune launched (29 Dec 2026)
+
+* **Same pretraining data as ours:** N0_s0 and TNg_s0 read the same `data/processed/m12/graphs3d.pkl` (sha256
+  13d70943…, unchanged since 4 Nov). Both trained on 685 training and 59 validation street tiles. The "525 GLO-30 tiles"
+  are only TNg_s0's terrain inputs; the other 219 are Japanese tiles with no DEM. N0 uses no terrain, so the open item
+  of amendment F (F4) is closed and no retraining is needed.
+* **Run:** server CPU (no GPU, as TNgL), 4 threads (the default of `m22_local_train.py`; TNgL's own thread count is not
+  recorded), nice 19, started 02:20 UTC. Logs and summary are in `outputs/m22/h2h/ntg_train/`; checkpoints in
+  `checkpoints/m22/NTG_s0/` (the `runs` path in `configs/m22_ntg.toml` was moved there; it is not in the checkpoint
+  config hash).
+* **Epoch 1:** 1,083 s (TNgL: 957 s, on a less busy machine), fold-0 validation NLL 112.8 per tile.
+* **Timing:** TNgL's 28,380 s budget is reached around epoch 26 (about 10:14 UTC); 60 epochs would end about 20:24 UTC,
+  unless the patience rule stops it sooner.

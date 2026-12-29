@@ -31,4 +31,4 @@ warmup = 200
 val_fold = 0
 data_dir = "data/processed/m22/local_train"     # the TNgL tiles (scripts/m22_local_train.py data)
 checkpoints = "checkpoints/m22"
-runs = "outputs/m22/ntg_train"
+runs = "outputs/m22/h2h/ntg_train"
