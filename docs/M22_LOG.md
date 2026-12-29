@@ -2477,3 +2477,23 @@ Still to freeze before the development run (D8): Gu 2024 and NTG-style (both tra
   gradient), so it could not fix a step-size instability. This reading is post hoc and labelled so. A lower learning
   rate would be a different recipe; if it is ever run, it is exploratory and outside the registered comparison.
 * **Every Task A arm is now settled** (9 frozen, Gu failing), so D8 allows the development-town run.
+
+## Task A development-town run: plan, fixed before launch (29 Dec 2026)
+
+* Towns: the 30 E2 fold-0 towns (protocol §3; development results, labelled so everywhere). Seed 1.
+* Arms and settings, from `configs/m22_h2h_frozen_taskA.json`, each at its 5 frozen knob settings:
+  * ours (tuned, amendment H): C4, ×0.25–×4;
+  * ours (frozen 28 Dec + E), secondary: C1, ×0.5–×2;
+  * Galin P C9, tracer C11, least-cost paths C7, citygen C8, rule infill C1 (flagged), Emilien-style C7: ×0.25–×4;
+  * A0 C1 (flagged) and NTG-style C11: ×0.5–×2.
+  * Gu 2024 is not run (failed §4.6).
+* 1,500 runs (`scripts/m22_h2h_dev.py jobs`), on the existing pool (`H2H_TUNE_OUT=outputs/m22/h2h/dev`): 8 workers,
+  1 thread each, nice 19, the same time limits and retry rule (D6). Estimated about 97 CPU-hours, about 12 h of wall
+  time.
+* Analysis as registered: §5 composite at matched density (D4b interpolation at each town's real junctions/km²; a failed
+  run is replaced by the arm's nearest successful knob, D6), §6 contrasts C1 (ours vs each of the 8 Task A baselines)
+  with a paired bootstrap and Holm, plus the registered secondary (the number of the six measures on which ours is
+  closer to real, sign test over towns).
+* **No development result is read before the analysis is fixed.** Whether to add further secondary scores (the mean
+  and the worst of the six log ratios, and a corrected main-to-main measure) is open with the user. Until it is
+  decided, only completion and failure counts are looked at, never composites or measures.
