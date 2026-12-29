@@ -580,3 +580,35 @@ It can only help Gu, and it is fixed before any Gu tuning run.
   the same 3 crops after training. If it fails again, Gu is reported as failing §4.6 and does not enter the comparison
   (§4.6: "a failure is reported, not hidden").
 * Code: `GU_MIN_EPOCHS` / `GU_VAL_EVERY` in `scripts/m22_gu_arm.py`; defaults leave the earlier behaviour unchanged.
+
+## 18. Amendment G3: Gu's fine-tuning restarts with gradient clipping after diverging (29 Dec 2026; before any Gu tuning run)
+
+**What happened:** under G2 the resumed fine-tuning ran normally for epochs 11–12 (mean loss 0.0079, 0.0075) and then
+**diverged in epoch 13** (mean loss 595,712). By epoch 31 it had come back only to 3.4, about 450 times the loss
+before the blow-up. Every validation after it was degenerate: generated road share 0.000 (epochs 15, 30) or 0.500
+(epochs 20, 25), against 0.099 real. `best.pt` was never replaced (still the run-1 epoch-5 checkpoint, which failed
+the sanity check). The run was stopped at epoch 31 (11:35 UTC). All files of runs 1–2 are kept in
+`outputs/m22/h2h/gu_arm/finetune_runs1_2/` (log `finetune_runs1_2.log`).
+
+**Reading:** Gu's released code trains with Adam at a constant learning rate of 1e-3, with no gradient clipping and
+no weight averaging, and our runner follows it. The blow-up is an instability of that recipe on our 256 px
+fine-tuning, not a resume error: the two epochs after the resume were normal. Continuing G2 could not give a usable
+model, and a failure caused by an optimiser blow-up would say nothing about Gu's method. A second flaw was found in
+the checkpoint rule: an all-road raster scores pixel F1 2p / (1 + p) = 0.18 at the real share p = 0.099. That is
+above every real checkpoint so far (best 0.159), and a half-road checkpoint already scored 0.1588. As in G2, the
+change can only help Gu and is fixed before any Gu tuning run.
+* **Fine-tuning restarts** from the pretrained checkpoint (the same start as run 1), with a fresh optimiser and the
+  same data, order, seed, learning rate (1e-3), batch (32) and Huber loss. **One change:** gradient-norm clipping at
+  1.0, as in the original DDPM code (Ho et al. 2020). It is disclosed as a deviation from Gu's code.
+* **Length and validation:** as G2. At least 50 epochs; fold-0 pixel F1 every 5 epochs up to epoch 48 and every epoch
+  after; patience 5 after epoch 49; at most 60 epochs.
+* **Checkpoint:** the best fold-0 pixel F1 among validated epochs whose generated road share lies between 0.5× and 2×
+  the real share. The all-road reference F1 (0.18) is reported next to it. If no epoch qualifies, Gu fails §4.6.
+* **Divergence guard:** if an epoch's mean loss exceeds 10× the lowest so far, training stops and Gu is reported as
+  failing §4.6 (unstable under its recipe even with clipping).
+* **Last attempt:** the sanity check is repeated on the same 3 crops after training. If it fails, Gu is reported as
+  failing §4.6 and does not enter the comparison. No further retraining amendment for Gu will be made.
+* **Budget:** about 10.8 h on the 4 V100s (≈ 43 GPU-hours), on top of the 32.4 GPU-hours of runs 1–2. All are reported.
+* D8 is unchanged: the development run waits until Gu is either frozen or reported as failing.
+* Code: `GU_CLIP`, `GU_SHARE_BAND` and `GU_DIVERGE` in `scripts/m22_gu_arm.py`. The defaults leave the earlier
+  behaviour unchanged.

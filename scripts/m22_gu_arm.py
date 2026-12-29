@@ -71,6 +71,10 @@ ACCUM = int(os.environ.get("GU_ACCUM", "1"))   # gradient accumulation: BATCH = 
 MAX_EPOCHS, PATIENCE = 60, 5
 MIN_EPOCHS = int(os.environ.get("GU_MIN_EPOCHS", "0"))   # amendment G2: Gu's published recipe (50 epochs) as the minimum
 VAL_EVERY = int(os.environ.get("GU_VAL_EVERY", "1"))     # G2: validate every k epochs before MIN_EPOCHS - 1, every epoch after
+CLIP = float(os.environ.get("GU_CLIP", "0"))             # amendment G3: gradient-norm clipping (0 = off, as Gu's code)
+BAND = tuple(float(v) for v in os.environ.get("GU_SHARE_BAND", "0,inf").split(","))   # G3: best.pt only from epochs whose
+#   generated road share lies within [lo, hi] x the real share (all-road output scores pixel F1 2p / (1 + p) = 0.18)
+DIVERGE = float(os.environ.get("GU_DIVERGE", "0"))       # G3: stop when an epoch's mean loss > DIVERGE x the lowest so far
 RES, CROP, TILE, STEP = 8.0, 2048.0, 512.0, 512.0
 CHANNELS = ("built", "water", "dem", "slope")
 VEC = dict(threshold=0.5, close_px=2, spur_m=0.0, dp_m=4.0)       # vectoriser check D (outputs/m22/h2h/vectorise_check_D)
@@ -400,9 +404,10 @@ def train(phase: str, smoke: bool = False) -> int:
     val_seeds = [h8(f"val|{k}") for k in range(len(Yva))]
     max_ep = 2 if smoke else MAX_EPOCHS
     meta = {"phase": phase, "train_samples": len(Ytr), "val_samples": len(Yva), "size_px": int(Ytr.shape[-1]),
-            "gpus": ngpu, "batch": BATCH, "accumulation": ACCUM, "fused_attention": SDPA, "gu_code_md5": {f: md5(GU_CODE / f) for f in ("models.py", "utils.py")},
+            "gpus": ngpu, "batch": BATCH, "accumulation": ACCUM, "clip": CLIP, "share_band": list(BAND), "diverge": DIVERGE, "fused_attention": SDPA, "gu_code_md5": {f: md5(GU_CODE / f) for f in ("models.py", "utils.py")},
             "script_md5": md5(Path(__file__)), **init}
     (out / "meta.json").write_text(json.dumps(meta, indent=1))
+    diverged = False
     for ep in range(start, max_ep):
         if bad >= PATIENCE and ep >= MIN_EPOCHS:
             break
@@ -424,6 +429,8 @@ def train(phase: str, smoke: bool = False) -> int:
                 loss = F.smooth_l1_loss(eps, model(a.sqrt() * x0 + (1 - a).sqrt() * eps, ctx, t)) * len(part) / len(idx)
                 loss.backward()
                 lsum += loss.item()
+            if CLIP:
+                torch.nn.utils.clip_grad_norm_(net.parameters(), CLIP)
             opt.step()
             tot, nb = tot + lsum, nb + 1
             if smoke and nb >= 5:
@@ -437,7 +444,7 @@ def train(phase: str, smoke: bool = False) -> int:
             f1, share_g, share_r = pixel_f1(gen, Yva[:, 0])
         t2 = time.time()
         gpu_s += (t2 - t0) * ngpu
-        improved = validate and f1 > best
+        improved = validate and BAND[0] * share_r <= share_g <= BAND[1] * share_r and f1 > best
         if validate:
             best, bad = (f1, 0) if improved else (best, bad + 1)
         log.append({"epoch": ep, "loss": tot / nb, "val_pixel_f1": f1, "road_share_gen": share_g, "road_share_real": share_r,
@@ -452,9 +459,12 @@ def train(phase: str, smoke: bool = False) -> int:
         vtxt = f"val F1 {f1:.4f} (gen share {share_g:.3f} / real {share_r:.3f})" if validate else "no validation"
         print(f"{phase} epoch {ep} loss {tot / nb:.5f} {vtxt} "
               f"train {t1 - t0:.0f} s val {t2 - t1:.0f} s GPU-h {gpu_s / 3600:.2f}{' *' if improved else ''}", flush=True)
-    stop = "patience" if bad >= PATIENCE else ("max epochs" if len(log) >= max_ep else "running")
-    vl = [r for r in log if r["val_pixel_f1"] is not None]
-    rep = {**meta, "epochs_run": len(log), "best_epoch": max(vl, key=lambda r: r["val_pixel_f1"])["epoch"],
+        if DIVERGE and len(log) > 1 and log[-1]["loss"] > DIVERGE * min(r["loss"] for r in log[:-1]):
+            diverged = True
+            break
+    stop = "diverged" if diverged else "patience" if bad >= PATIENCE else ("max epochs" if len(log) >= max_ep else "running")
+    bl = [r for r in log if r["best"]]
+    rep = {**meta, "epochs_run": len(log), "best_epoch": bl[-1]["epoch"] if bl else None,
            "min_epochs": MIN_EPOCHS, "val_every": VAL_EVERY,
            "best_val_pixel_f1": best, "gpu_hours": gpu_s / 3600, "stopped_by": stop,
            "utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}

@@ -2459,3 +2459,12 @@ Still to freeze before the development run (D8): Gu 2024 and NTG-style (both tra
   "arms_F" → "ntg"; checkpoint sha256 f63b75da…; server and Mac code identical).
 * Task A arms frozen: 9 (ours, least-cost paths, A0, Galin P, citygen, tracer, Emilien-style, rule infill, NTG-style).
   Still open before the development run (D8): Gu 2024 (amendment G2 training, then the repeated sanity check).
+
+## Gu 2024: G2 run diverged; amendment G3 (29 Dec 2026)
+
+* The resumed fine-tuning (G2) diverged in epoch 13 (mean loss 0.0075 → 595,712). It recovered only to 3.4 by epoch
+  31, and its validations were degenerate (road share 0.000 or 0.500). Stopped at epoch 31, 11:35 UTC; files kept
+  (`finetune_runs1_2/`).
+* Amendment G3 (protocol §18), committed before the restart: fine-tuning restarts from the pretrained checkpoint with
+  gradient clipping at 1.0. The checkpoint must have a road share within 0.5–2× real. A divergence guard stops
+  training at 10× the lowest loss. This is the last attempt: if the sanity check fails, Gu is reported as failing.
