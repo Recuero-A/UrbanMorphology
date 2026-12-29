@@ -2360,3 +2360,26 @@ folds 1–4 towns inside (54 % before widening). Our density control saturates: 
 which is capped at 1. **Ours is frozen** as C4 with the widened settings (`configs/m22_h2h_frozen_taskA.json`,
 "ours_tuned"; server and Mac sha256 identical). Per amendment H, "ours (frozen 28 Dec + E)" stays as a secondary arm.
 Densest towns are compared at our ×4 setting, flagged, as for the other arms that miss an end.
+
+## Rule infill and Emilien-style: stage 2 and selection (29 Dec 2026)
+
+Stage 2 done (05:18 UTC, 144 runs). Matched-density selection (D4b; mean over the 6 tuning towns):
+
+| Arm | Finalist | Eligible (D6) | Mean | Real density not reached |
+|---|---|---|---|---|
+| rule infill | C9 no radial falloff | no: empty pass output on DUC_1539 ×0.5 | 0.440 | all 6 towns |
+| rule infill | C10 no slope limit on branch points | no: same run | 0.351 | DUC_2524 |
+| rule infill | C12 branch points up to 20 % | no: same run | 0.357 | 3 towns |
+| Emilien-style | **C7 minimum face 2,500 m²** | yes | **0.338** | 4 towns |
+| Emilien-style | C4 35 m steps | yes | 0.459 | 5 towns |
+| Emilien-style | C8 no falloff | yes | 0.361 | 5 towns |
+
+* **Rule infill: no eligible configuration, so C1 is used, flagged (D6),** as for A0. All three finalists failed only on
+  DUC_1539 at ×0.5: at half the built-up paint our main-road stage builds no main road there, and the rule local stage
+  then grows from nothing. Ours handles that case with the start-point access road (amendment E2), which rule infill
+  does not get. The rule is applied as written. C1's stage-1 mean (0.431) is worse than C10's (0.351), which is
+  reported beside the flag. C1's sweep at ×0.5 / 0.75 / 1.5 / 2 (24 runs) is needed for its bracketing check and runs
+  now.
+* **Emilien-style: C7.** Bracketing: 11.9 → 36.3 junctions/km² (median over towns, ×0.5 → ×2), so it does not span
+  26.3–148.4; 12 % of folds 1–4 towns are inside. It is **widened once** (knob²; 24 runs of C7 at ×0.25 / 0.5625 / 2.25 /
+  4), then frozen whatever the result.
