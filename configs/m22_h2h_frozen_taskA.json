@@ -174,5 +174,69 @@
    "configs/m22_h2h_grids_ours.json": "6fe870efc57bbf931ec09083b78493b87867a007d8bedbc0bf4117bd26cf8b38",
    "scripts/m22_h2h_arms2.py": "e0114efb0ef650892905f970af556b4c7627d8d801bc4b473d4af1b3526de3ac"
   }
+ },
+ "arms_F": {
+  "rule_infill": {
+   "frozen_utc": "2026-12-29T06:29:44Z",
+   "cfg": "C1",
+   "params": {},
+   "knobs": [
+    0.25,
+    0.5625,
+    1.0,
+    2.25,
+    4.0
+   ],
+   "widened": true,
+   "flag": "C1 by D6 (no eligible finalist)",
+   "median_junctions_lowest_highest": [
+    0.54,
+    32.37
+   ],
+   "spans": false,
+   "share_folds1to4_inside": 0.117,
+   "failed_tuning_runs": [
+    "DUC_1539 x0.25",
+    "DUC_2524 x0.25",
+    "DUC_2328 x0.25",
+    "UC_4340 x0.25",
+    "DUC_1539 x0.5625",
+    "DUC_1539 x0.5"
+   ]
+  },
+  "emilien": {
+   "frozen_utc": "2026-12-29T06:29:44Z",
+   "cfg": "C7",
+   "params": {
+    "rules": {
+     "face_min": 2500.0
+    }
+   },
+   "knobs": [
+    0.25,
+    0.5625,
+    1.0,
+    2.25,
+    4.0
+   ],
+   "widened": true,
+   "flag": "",
+   "median_junctions_lowest_highest": [
+    7.27,
+    40.85
+   ],
+   "spans": false,
+   "share_folds1to4_inside": 0.153
+  },
+  "sha256": {
+   "scripts/m22_h2h.py": "14131247ae7b2cdbb8fb328d644bc01a94b7fefb39fc9d9951be4cebf9fb59dd",
+   "scripts/m22_h2h_arms2.py": "e0114efb0ef650892905f970af556b4c7627d8d801bc4b473d4af1b3526de3ac",
+   "scripts/m22_h2h_m21port.py": "83643b1645e1a3482a0eef4c8fbab157281282a8fddc9a7ad420dc056689e2c1",
+   "configs/m22_h2h_grids2.json": "cb135695310b99cb9706001065ac19be7c4f10e1c32cdde8764f3f22d5109567",
+   "configs/m22_h2h_rw_params.json": "ce8ea2b1dadcda1160678f1b2b51617deb36f5cc10c473ed20c41528dd31bc8b",
+   "configs/m22_h2h_rho_c.json": "38b0fa8c8cbfcaa8fe04a2bea3f8865d28392156f5b30a03dbe8cd223da95768",
+   "src/urbanmorph/graphs/main_roads.py": "ed7e93880603897e7f1d01a9c3d8fa79f124b471d6130a1156cbf4e95370def0"
+  },
+  "bracketing": "outputs/m22/h2h/tuning/bracketing_F.json"
  }
 }

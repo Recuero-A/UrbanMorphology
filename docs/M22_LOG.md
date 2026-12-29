@@ -2391,3 +2391,24 @@ Stage 2 done (05:18 UTC, 144 runs). Matched-density selection (D4b; mean over th
 * **Rule infill C1 (×0.5 … ×2):** 8.0 → 20.0; does not span (3 % inside); not monotone (×2 is below ×1.5 in 4 of 6
   towns). It has one failed run (DUC_1539 ×0.5, empty pass output). It is **widened once** now (24 runs of C1 at ×0.25 /
   0.5625 / 2.25 / 4) and frozen whatever the result.
+
+**Rule infill widened, and freeze (29 Dec, 06:29 UTC).** C1 at ×0.25 … ×4: 0.5 → 32.4 junctions/km² (median over
+towns); does not span (12 % of folds 1–4 towns inside). It has 5 more empty runs at the low settings (4 towns at ×0.25,
+DUC_1539 at ×0.5625; in evaluation these are replaced by the nearest successful setting, D6). **Frozen** as C1 (flagged
+by D6), widened. Both rule-based arms are recorded in `configs/m22_h2h_frozen_taskA.json` ("arms_F"; server and Mac
+sha256 identical).
+
+**Task A arms frozen so far** (bracketing range 26.3–148.4 junctions/km²):
+
+| Arm | Configuration | Lowest → highest (median) | Spans? | Training towns inside |
+|---|---|---|---|---|
+| ours (tuned, amendment H) | C4, widened | 4.4 → 95.8 | no (top short) | 69 % |
+| least-cost paths | C7, widened | 1.5 → 218.7 | yes | 97 % |
+| A0 | C1 (flagged) | 15.7 → 351.6 | yes | 96 % |
+| Galin P | C9, widened | 5.3 → 124.7 | no (top short) | 83 % |
+| citygen | C8, widened | 26.3 → 97.6 | no (top short) | 62 % |
+| tracer | C11, widened | 72.8 → 677.3 | no (bottom short) | 47 % |
+| Emilien-style | C7, widened | 7.3 → 40.8 | no (top short) | 15 % |
+| rule infill | C1 (flagged), widened | 0.5 → 32.4 | no (top short) | 12 % |
+
+Still to freeze before the development run (D8): Gu 2024 and NTG-style (both training), each then tuned the same way.
