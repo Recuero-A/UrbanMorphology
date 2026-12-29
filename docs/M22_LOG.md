@@ -2468,3 +2468,12 @@ Still to freeze before the development run (D8): Gu 2024 and NTG-style (both tra
 * Amendment G3 (protocol §18), committed before the restart: fine-tuning restarts from the pretrained checkpoint with
   gradient clipping at 1.0. The checkpoint must have a road share within 0.5–2× real. A divergence guard stops
   training at 10× the lowest loss. This is the last attempt: if the sanity check fails, Gu is reported as failing.
+* **G3 result: Gu 2024 fails §4.6 and does not enter the comparison.** The restart with gradient clipping 1.0 trained
+  normally for 3 epochs (mean loss 0.627, 0.0135, 0.0105) and **diverged in epoch 3** (mean loss 550.2). The
+  pre-registered guard (10× the lowest loss) stopped it at 12:19 UTC. By G3 this is the last attempt. Gu is reported as
+  failing: unstable under its own recipe (constant learning rate 1e-3) on our 256 px fine-tuning, even with clipping.
+  GPU time in all: 36.2 GPU-hours (pretraining 0.78; fine-tuning runs 1–2: 32.44; G3: 3.01). Recorded in
+  `configs/m22_h2h_frozen_taskA.json` ("gu"). Clipping does not limit Adam's step size (Adam normalises the
+  gradient), so it could not fix a step-size instability. This reading is post hoc and labelled so. A lower learning
+  rate would be a different recipe; if it is ever run, it is exploratory and outside the registered comparison.
+* **Every Task A arm is now settled** (9 frozen, Gu failing), so D8 allows the development-town run.
