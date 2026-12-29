@@ -2316,3 +2316,22 @@ gained `ranked` (methods ordered by score per tuning town, with a generated / re
 * **Epoch 1:** 1,083 s (TNgL: 957 s, on a less busy machine), fold-0 validation NLL 112.8 per tile.
 * **Timing:** TNgL's 28,380 s budget is reached around epoch 26 (about 10:14 UTC); 60 epochs would end about 20:24 UTC,
   unless the patience rule stops it sooner.
+
+## Tuning stage 1: ours (amendment H), rule infill and Emilien-style (amendment F) (29 Dec 2026)
+
+All runs done (ours 72 incl. the existing C1; rule infill and Emilien-style 72 + C1 seed 2 each), no failed run. Mean
+"+ shared pass" composite at ×1 over the 6 tuning towns (lower is closer to real); the top 3 go to stage 2:
+
+| Arm | Top 3 (mean) | C1 | Worst |
+|---|---|---|---|
+| ours | C6 more main-road spines 0.442, C4 minimum block 2,500 m² 0.462, C7 C5 + C6 0.517 | 0.647 | C8 0.681 |
+| rule infill | C9 no radial falloff 0.349, C10 no slope limit on branch points 0.373, C12 branch points up to 20 % 0.406 | 0.431 | C4 1.003 |
+| Emilien-style | C7 minimum face 2,500 m² 0.277, C4 35 m steps 0.317, C8 no falloff 0.363 | 0.395 | C2 0.648 |
+
+* At ×1 both rule-based arms are closer to real on this composite than ours' best setting. This is the "is the
+  learning needed?" question of contrast C1, and so far the answer on the registered composite is not in ours' favour.
+  It is read only after stage 2 and the matched-density selection.
+* The selection margins are similar to the seed noise seen before (0.10–0.17 per town), so the order within each
+  top 3 is partly chance, as for the baselines.
+* Stage 2 (top 3 × 4 settings × 6 towns): ours started 03:23 UTC (72 runs); rule infill and Emilien-style started
+  04:02 UTC (144 runs).
