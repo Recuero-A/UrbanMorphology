@@ -2423,3 +2423,5 @@ Still to freeze before the development run (D8): Gu 2024 and NTG-style (both tra
   Chicago reproduction samples). Script `scripts/m22_gu_sanity.py`.
 * **Amendment G2** (protocol §17): fine-tuning resumes to Gu's published 50 epochs, as B2 item 4 requires. Expected
   about 8.5–9 h on the 4 GPUs.
+* Fine-tuning resumed 29 Dec ~07:00 UTC (PID 17098, GPUs 0–3). The first attempt failed at once on a resume bug: the
+  saved random state was loaded onto the GPU. The fix moves it to the CPU before restoring; it is the same state.

@@ -391,7 +391,7 @@ def train(phase: str, smoke: bool = False) -> int:
         ck = torch.load(out / "last.pt", map_location=dev, weights_only=True)
         net.load_state_dict(ck["model"]); opt.load_state_dict(ck["opt"])
         start, best, bad, gpu_s = int(ck["epoch"]) + 1, float(ck["best"]), int(ck["bad"]), float(ck["gpu_s"])
-        torch.set_rng_state(ck["rng_cpu"]); torch.cuda.set_rng_state(ck["rng_cuda"])
+        torch.set_rng_state(ck["rng_cpu"].cpu()); torch.cuda.set_rng_state(ck["rng_cuda"].cpu())   # states load on dev
         log = json.loads((out / "train_log.json").read_text())
     g = np.random.default_rng(SEED)
     n8 = len(Ytr) * 8
