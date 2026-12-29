@@ -427,8 +427,9 @@ GraphTurtle lineage plus the structure head).
   * TNgL's recipe (learning rate 3e-4 → 2e-5, warmup 200, batch 512, start batch 128);
   * §4.6 stopping: patience 5 epochs on fold-0 validation NLL, at most 60 epochs; checkpoint = lowest fold-0 validation
     NLL (NTG's own objective, B2 item 4);
-  * budget ≥ TNg pretraining + TNgL fine-tuning (about 1 MPS-hour + 7.88 V100-hours); the plateau and any unused
-    budget are reported.
+  * budget ≥ TNg pretraining + TNgL fine-tuning (3,312.5 s on the Mac's GPU + 28,380 s on the lab server's CPU =
+    8.80 h; *corrected 29 Dec: TNgL ran on the server CPU, not a V100 as first written*); NTG fine-tunes on the server
+    CPU, as TNgL did; the plateau and any unused budget are reported.
 * **Sanity check (§4.6):** the training loss has converged, and on 3 folds 1–4 towns its validation NLL is no worse
   than N0_s0's and its samples look like streets. NTG is tuned only after it passes.
 * **Sampling:** the whole-town sampler as A0 (512 m windows, the learned start head); C1 = K = 1 ancestral sampling,
@@ -461,3 +462,49 @@ GraphTurtle lineage plus the structure head).
 * Expected from the smoke runs and disclosed now: on very steep towns both M21-based arms build almost nothing at C1.
   Branch points are allowed only up to 10 % slope, so the slope rules bind, not the gate. Both arms may therefore fail
   the bracketing check at the dense end.
+
+## 15. Amendment G: Gu 2024 Task A arm (B2), grid, knob and runner (29 Dec 2026; committed before any tuning run of Gu)
+
+Training set-up and data: docs/M22_LOG.md, "Gu 2024 Task A arm" (29 Dec). Training was launched before this
+declaration. That is allowed: training uses no tuning town, and the grid below has only sampling and binarisation
+options, so the trained model does not depend on it.
+* **Budget (§4.6, B2 item 4):** TNg_s0 3,312.5 s (Mac GPU) + TNgL_s0 28,380 s (server CPU) = 8.80 h. This is the least
+  Gu is allowed. The §4.6 patience rule (5 epochs, at most 60, per phase) decides when it stops; a stop before 8.80
+  GPU-hours is reported as such. Gu's GPU-hours = wall-clock time × GPUs.
+* **Declared deviations from B2:**
+  1. Pretraining runs at 64 px (the M12 corpus tile is 512 m at 8 m); fine-tuning and sampling run at 256 px.
+  2. The pretraining checkpoint is chosen on TNg_s0's own validation tiles (fold 0 is not in that corpus); the final
+     checkpoint by pixel F1 on fold 0, as B2 says.
+  3. Fine-tuning uses 1,616 overlapping 2,048 m crops whose centres lie inside the town outline (TNgL: 1,601
+     windows). The rule was fixed after seeing only crop counts.
+  4. The target is every drivable OSM street in the crop; scoring measures inside the outline, as for every arm.
+* **Grid** (`configs/m22_h2h_grids_gu.json`; sampler and binarisation only; the vectoriser is the shared setting of
+  check D):
+
+  | Config | Settings |
+  |---|---|
+  | C1 | 1,000-step ancestral DDPM (posterior variance), one sample, binarise at 0.5 (their > 127) |
+  | C2 | binarise at 0.35 |
+  | C3 | binarise at 0.65 |
+  | C4 | DDIM, 250 steps, η = 0 |
+  | C5 | DDIM 250 + binarise at 0.35 |
+  | C6 | sampling noise × 0.8 |
+  | C7 | noise × 0.8 + binarise at 0.35 |
+  | C8 | variance β_t in place of the posterior variance |
+  | C9 | mean of 3 samples, binarise at 0.5 |
+  | C10 | mean of 3 samples, binarise at 0.35 |
+  | C11 | mean of 3 samples, noise × 0.8 |
+  | C12 | DDIM, 100 steps |
+
+* **Knob (D3):** built-up channel × 0.5 / 0.75 / 1 / 1.5 / 2, clipped at 1 (B2 item 6); bracketing and the one widening
+  (knob²) as D3.
+* **Seeds:** noise seed = sha256 of "<town>|<seed>|<sample k>". It is the same across knob settings and
+  configurations of a town and seed (common random numbers).
+* **D6:** 2 h time limit per run; failures as D6.
+* **Runner:** `python scripts/m22_gu_arm.py h2h TOWN SEED KNOB CFG` registers "gu" in its own process and calls
+  `m22_h2h.run` (`m22_h2h.py` unchanged by this amendment). Sampling runs in a GPU subprocess and scoring in the CPU
+  venv. Each record's `info` holds the Gu checkpoint md5, the md5 of `scripts/m22_gu_arm.py`, the md5 of the release's
+  models.py and utils.py, the noise seeds and the vectoriser setting.
+* **Checkpoint-rule concern (not a change):** without the junction input, pixel F1 is close to what independent
+  placement at the same road share gives (reproduction, 28 Dec). The B2 rule stays, and the validation road share is
+  logged beside F1 every epoch.

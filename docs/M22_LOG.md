@@ -2139,10 +2139,144 @@ not tuning towns: DUC_1207 (very steep: 73 % of land over 30 % slope) and DUC_10
 * ρ_c from folds 1–4 (14.98 / 16.23 / 14.18 / 11.28 / 6.87 km/km²) is close to M21's train-H values (15.26 / 14.31 /
   12.12 / 9.91 / 5.45), which are not used because 6 of those units are fold-0 towns.
 * NTG fine-tune: a CPU pilot (1 epoch, 64 / 16 tiles) took 96 s. The full fine-tune needs one V100 for up to about
-  16 h (60 epochs) and reaches TNgL's 7.9 V100-hours around epoch 30. Open before it starts: whether N0_s0's tile list
+  16 h (60 epochs) at TNgL's epoch time. *Corrected 29 Dec:* TNgL ran on the server CPU (28,380 s), not a V100, so NTG
+  fine-tunes on the server CPU as well. Open before it starts: whether N0_s0's tile list
   equals TNg_s0's 525 tiles.
 * Design choice: "rule infill" uses M21's whole rule-based local stage on ours' main roads, the strongest rule baseline
   we have and the protocol's wording (§2: "grid / random walk, M21 X3"). A narrower variant that swaps only the step
   proposer inside ours' local stage would still use the learned start head, so it is not a "no learning" arm. It is
   not run.
 * Stage 1 of rule infill and Emilien-style (144 runs + C1 seed 2) starts after this commit.
+
+## Gu 2024 Task A arm: data, training set-up and launch (29 Dec 2026; before any tuning run)
+
+**Training budget (protocol §4.6, B2 item 4).** These are the training times of the two models behind ours:
+
+| Model | Training time | Device | Source |
+|---|---|---|---|
+| TNg_s0 (pretraining) | 3,312.5 s, 60 epochs, best epoch 55 | Apple MPS (the Mac) | `outputs/m18/glo30/training/TNg_s0/summary.json` |
+| TNgL_s0 (fine-tuning on folds 1–4) | 28,380 s, 30 epochs, best epoch 29 | CPU (lab server) | `outputs/m22/local_train/TNgL_s0/summary.json` (server) |
+| **Sum** | **31,692.5 s = 8.80 h** | | |
+
+Neither model was trained on a V100, so an allowance of 8.80 V100-GPU-hours is generous to Gu. Gu's GPU-hours are
+logged as wall-clock time × number of GPUs.
+
+Gu's stopping rule is the §4.6 patience rule: it stops after 5 epochs without improvement, and after 60 epochs at
+most. The 8.80 h is the least Gu is allowed; the patience rule decides when it stops, and a stop before 8.80
+GPU-hours is reported as such (protocol §15).
+
+The maximum possible run (60 + 60 epochs) exceeds the allowance many times over (see the time per epoch below).
+
+**Data** (`scripts/m22_gu_arm.py prep`, `data/processed/m22/gu_arm/`).
+
+*Pretraining: the TNg_s0 corpus* (`data/processed/m12/graphs3d.pkl`, md5 d2519d50…; the GLO-30 tiles of
+`data/processed/m18/terrain_glo30`).
+- 473 training tiles and 52 validation tiles (val + val_t, TNg_s0's own validation split).
+- 219 Japanese tiles have no DEM and are left out: 212 training and 7 validation (B2 item 3).
+- The M12 test split is not in this file and is never read.
+- Streets: the 512 m street tile rasterised at 8 m, giving **64 px**. Drivable classes only: 4.1 % of the training
+  edges are class 3 and are not drawn. Road-pixel share is 0.123.
+- Context: built-up share (all zeros, as in TNg_s0's pretraining), water, elevation (min–max within the tile), and
+  slope (|gradient| on the 8 m grid, clipped at 100 %).
+
+*Fine-tuning: the folds 1–4 towns of the frozen E2 set* (`outputs/m22/e2/towns.json`).
+- Training: in each of the 111 training towns, 2,048 m crops (256 px) at origins on a 512 m grid inside the town
+  domain, keeping crops with a complete DEM. That gives 25 crops for a 4,096 m domain and 169 for an 8,192 m one:
+  5,295 crops in all.
+  - `select` then keeps a crop only when its centre lies inside the town polygon. The kept crop is like the
+    evaluation crop (the town plus its surroundings) and mirrors TNgL's windows, which had ≥ 70 % of their area
+    inside the polygon.
+  - A town with no such crop keeps the one nearest its polygon centroid.
+  - Result: **1,616 training crops**, 1 / 11 / 51 per town (min / median / max). TNgL had 1,601 training windows.
+  - The rule was fixed after seeing only the crop counts per town, before any fine-tuning.
+  - `data/processed/m22/gu_arm/finetune_select.json`
+- Streets: all drivable OSM streets of the domain ("native" vehicular graph, class 3 not drawn), as TNgL's windows
+  used every vehicular street of the window.
+- Built-up channel: switched on (GHS-BUILT-S share on the 8 m grid, `m22_hier.density_grid`, the same call as the
+  comparison inputs).
+- Validation (checkpoint choice): the E0 crop of each of the 30 fold-0 towns. This is the same fold-0 rule TNgL
+  used; fold 0 is the development set, labelled as such.
+
+*Orientation check* (fixed before training). Roads avoid water, and sit on gentler slopes, only in the stored
+orientation:
+
+| Data | Share of road pixels on water (stored / N–S flipped) | Slope at road pixels (stored / flipped) |
+|---|---|---|
+| Pretraining tiles | 0.006 / 0.068 | 0.100 / 0.112 |
+| UC_1478 crops | 0.0008 / 0.019 | 0.203 / 0.225 |
+
+*Guards.* Every town must pass all of the following, or it is refused:
+- it must be an E2 town and pass `m22_hier.guard_train`;
+- it must not be in the dev / hold / study lists;
+- it must not be one of the 33 confirmation towns (`configs/m22_confirmation_ids.txt`).
+
+M12 tiles must come from the train / val / val_t splits of the M12 cities.
+
+**Model and training** (`scripts/m22_gu_arm.py train pretrain|finetune`).
+- Their code (U-Net `models.Unet` and schedule `utils.linear_beta_schedule`) is imported at run time from the release.
+  It is not copied into the repository. Release md5: models.py 803d2a28…, utils.py 0b9a38b8….
+- Recipe, as the reproduction (whose model-5 result matched the paper within 2.6 %):
+  - T = 1,000 linear betas, epsilon prediction, Huber loss;
+  - Adam with learning rate 1e-3, batch 32;
+  - width 128, dim_mults (1, 2, 4);
+  - context concatenated at the input, 4 context channels.
+- The U-Net is fully convolutional (B2 item 5). It is pretrained at 64 px, the size of the corpus tiles, then
+  fine-tuned and sampled at 256 px. Fine-tuning starts from the best pretraining checkpoint.
+- One epoch = every training sample under each of the 8 symmetries once, as in m12_train ("8 random symmetries per
+  tile and epoch"):
+  - pretraining: 3,784 samples per epoch;
+  - fine-tuning: 12,928 samples per epoch.
+- After each epoch: pixel F1, measured as in their assess.py (binarise > 127, per tile, averaged).
+  - Sampling: full 1,000-step ancestral sampling, with a fixed noise seed per validation tile.
+  - Validation sets: M12 validation tiles in pretraining; fold-0 E0 crops in fine-tuning.
+  - Checkpoint rule: best F1 (B2 item 4).
+- Implementation details (no change to the model):
+  - **Hardware:** pretraining runs on 1 V100, batch 32. Fine-tuning runs data-parallel on 4 V100s with gradient
+    accumulation 2: 4 GPUs × 2 micro-batches of 4 = batch 32, the same gradient. With 8 per GPU at 256 px, training
+    ran out of memory (32 GB). The accumulation version peaks at about 19 GB per GPU.
+  - **Attention:** a fused-attention version of their bottleneck attention was tested. It gives the same mathematics
+    (maximum output difference 2.2e-8 at scale 0.12; maximum gradient difference 5.2e-8 at scale 0.13), but it saved
+    no memory (peak 13.99 vs 14.00 GB) and no time. It is **off**, so their exact code path runs.
+
+**Smoke test** (training towns only; no tuning town):
+- prep pretrain: 473 / 52 tiles. prep finetune: UC_1478 (fold 1, 25 crops) and DUC_8690 (fold 0, 1 crop).
+- 2 epochs × 5 steps per phase.
+- One end-to-end sample through `m22_h2h.run`, using the 10-step smoke checkpoint: UC_1478, seed 1, ×1, saved under
+  `outputs/m22/h2h/gu_arm/smoke_h2h/`.
+  - Sampling took 135 s on one V100 (1,000 steps, 256 px); the whole run took 170 s.
+  - It produced 6.1 km native and 8.2 km after the shared pass.
+  - With an untrained model the output is meaningless (raster road share 0.73), so the run tests the pipeline only.
+- Time per epoch, measured: pretraining about 32 s training + 165–175 s validation (52 tiles × 1,000 steps).
+- Fine-tuning, estimated from the smoke test: 1.6 s per step × 404 steps ≈ 11 min of training, plus validation on
+  30 crops (not yet measured; about 135 s for one crop on one GPU).
+  - Estimate: about 15–20 min per epoch, about 1–1.3 GPU-h per epoch.
+
+**Launch** (29 Dec 2026, server nlpgpu7, nice 19):
+- `scripts/m22_gu_arm_launch.sh` (PID 4091683): pretraining on GPU 0 started 02:05 UTC (11:05 KST), PID 4091694.
+- When pretraining stops, the launcher checks that the fine-tuning data is complete and the 4 GPUs are free, then
+  fine-tunes on GPUs 0–3.
+- The fine-tuning data prep finished at 02:13 UTC: 141 towns, 5,295 + 30 crops.
+- Expected end (the patience rule decides):
+  - pretraining at most 60 × 3.3 min ≈ 3.3 h, so by about 05:25 UTC (14:25 KST);
+  - fine-tuning at least 6 epochs (about 2 h) and at most 60 epochs (about 15–20 h);
+  - so done between about 07:30 UTC 29 Dec (16:30 KST) and about 01:00 UTC 30 Dec (10:00 KST) at the latest.
+- Logs: `outputs/m22/h2h/gu_arm/{run.log, pretrain.log, finetune.log}`.
+
+**Deviations from B2, declared:**
+0. (Smoke model only) The end-to-end smoke ran on UC_1478, a fold 1–4 town that is not a tuning town. No tuning,
+   development or sealed town has been sampled.
+1. Pretraining runs at 64 px, the M12 corpus tile size (512 m at 8 m), not at 256 px. Fine-tuning and sampling run
+   at 256 px.
+2. The pretraining checkpoint is chosen on the M12 validation tiles, TNg_s0's own split, because fold 0 is not part
+   of the pretraining corpus. The final checkpoint is chosen on fold 0, as B2 says.
+3. Fine-tuning uses 1,616 overlapping 2,048 m crops (centre inside the town polygon), not one crop per town. TNgL
+   likewise used every kept window of each town.
+4. The streets drawn are all drivable OSM streets of the crop, not only those inside the town outline. The
+   comparison still measures inside the outline, as for every arm.
+
+**Concern, not a change.** The reproduction showed that, without the junction input, pixel F1 is close to what
+independent placement at the same road share would give. So choosing the checkpoint by pixel F1 mostly rewards
+matching the road share. The rule stays as B2 fixed it, and the validation road share is logged beside F1 every
+epoch.
+
+Grid, knob and runner: protocol §15 (amendment G), committed before any Gu tuning run.

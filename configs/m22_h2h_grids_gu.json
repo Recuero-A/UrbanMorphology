@@ -1,0 +1,44 @@
+{
+ "_doc": "Gu 2024 Task A tuning grid (protocol \u00a715, amendment G): sampler and binarisation options only; C1 = published default.",
+ "C1": {},
+ "C2": {
+  "threshold": 0.35
+ },
+ "C3": {
+  "threshold": 0.65
+ },
+ "C4": {
+  "ddim": true,
+  "steps": 250
+ },
+ "C5": {
+  "ddim": true,
+  "steps": 250,
+  "threshold": 0.35
+ },
+ "C6": {
+  "noise_scale": 0.8
+ },
+ "C7": {
+  "noise_scale": 0.8,
+  "threshold": 0.35
+ },
+ "C8": {
+  "var": "beta"
+ },
+ "C9": {
+  "n_avg": 3
+ },
+ "C10": {
+  "n_avg": 3,
+  "threshold": 0.35
+ },
+ "C11": {
+  "n_avg": 3,
+  "noise_scale": 0.8
+ },
+ "C12": {
+  "ddim": true,
+  "steps": 100
+ }
+}
