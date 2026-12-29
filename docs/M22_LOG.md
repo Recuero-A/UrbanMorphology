@@ -2447,3 +2447,7 @@ Still to freeze before the development run (D8): Gu 2024 and NTG-style (both tra
     33). On the steep town DUC_1207 almost nothing survives the pass.
 * NTG-style therefore enters tuning: stage 1 (12 configurations, grids2) on the 6 tuning towns, then stage 2,
   selection, bracketing and freeze, as F5.
+* **NTG-style stage 1** (72 runs, ×1, seed 1, no failures; finished 10:38 UTC). Mean "+ shared pass" composite: C1
+  0.496, C11 0.537, C7 0.593, C9 0.649, C2 0.711, C8 0.740, C3 0.953, C10 1.050, C4 1.102, C6 1.586, C5 1.593, C12
+  2.175. Every lower-temperature or top-k setting collapses the network (median 0.5–9 junctions/km² after the pass), and
+  so does switching the structure head off (C12). Finalists C1, C11 and C7; stage 2 (72 runs) launched.
