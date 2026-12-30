@@ -2512,3 +2512,22 @@ Still to freeze before the development run (D8): Gu 2024 and NTG-style (both tra
   that town's density sweep (nearest successful knob). The PROJ "no database context" warning in the R log is present
   in every successful run too and is not the cause. Only completion and failure counts were looked at; no composite or
   measure has been read.
+
+## Amendment I: three extra secondary scores, fixed before any development result is read (30 Dec 2026)
+
+* The user authorised adding three secondary scores, with the registered composite kept as the primary score. Protocol
+  §19 holds the rule: S1 the mean and S2 the largest of the six |log ratios|; S3 the corrected main-to-main measure
+  (main pieces shorter than 400 m demoted to local streets, generated and real alike). Each is interpolated at the
+  real junction density like the composite. Ours tuned vs each of the 8 baselines: paired bootstrap (seeds 1–3), Holm
+  within each score. Secondary only; reported however they come out.
+* The 400 m cut-off was set from the 6 tuning towns' real main roads (training towns): 13 pieces, 2 under 500 m
+  (57 m, 69 m; 0.4 % of main length), the next shortest 510 m.
+* Code: `scripts/m22_h2h_dev.py` (`demote_fragments`, `town_ctx`, `corrected_link`; the analysis now runs in 8
+  processes). Checks before any development result was read:
+  * synthetic graph: an isolated 100 m main piece is demoted, a 600 m one is kept, and a 100 m piece joined to a long
+    main is kept;
+  * on the 6 tuning towns' tuning records (training towns, not a result), recomputing the unchanged main-link
+    measure from each stored graph reproduces the stored value. The first test used a 1e-9 tolerance and failed by
+    1e-6, because stored graphs keep nodes to 1 mm. It is now 1e-4;
+  * on the same records, the primary analysis and the registered secondary are identical, contrast for contrast and
+    town for town, to the committed version (c3efc25).

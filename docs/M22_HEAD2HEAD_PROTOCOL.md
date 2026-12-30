@@ -612,3 +612,36 @@ change can only help Gu and is fixed before any Gu tuning run.
 * D8 is unchanged: the development run waits until Gu is either frozen or reported as failing.
 * Code: `GU_CLIP`, `GU_SHARE_BAND` and `GU_DIVERGE` in `scripts/m22_gu_arm.py`. The defaults leave the earlier
   behaviour unchanged.
+
+## 19. Amendment I: three extra secondary scores for Task A (30 Dec 2026; authorised by the user; committed before any development result was read)
+
+**Why.** Two flaws of the §5 composite were found while looking at tuning-town pictures (post hoc, logged 29 Dec).
+(1) It is the median of six |log ratios|, so a method's two worst measures never count. Galin P's jagged streets give
+8–11× the real sharp bends per km, and that never enters its score. (2) `main_link_share` counts local streets that join
+two different main-road segments. A class-less arm's betweenness rule can label scattered short pieces as mains, and
+each piece counts as a separate main road, so fragmented mains score close to the real value. **The registered
+composite stays the primary score**, and the registered secondary (measures closer, sign test) is unchanged. The three
+scores below are reported next to them and do not replace them. They were decided when the development run had
+finished (30 Dec 03:09 UTC), with only completion and failure counts looked at.
+
+**S1, mean score:** the mean over the six §5 measures of |log((gen + f) / (real + f))| (same offsets f; measures that
+are not finite are left out, as in the composite).
+
+**S2, worst measure:** the largest of the same six |log ratios|.
+
+**S3, corrected main-to-main links:** |log((gen + 0.01) / (real + 0.01))| of `main_link_share` after main-road
+fragments are demoted to local streets. A fragment is a connected piece of main-road edges (classes 0–1, joined at
+shared nodes) shorter than **400 m** in total. Its edges become class 2, and the measure is then computed by the
+unchanged code (`m22_hier.added_measures`), on the generated graph and on the real graph alike. Cut-off check on the
+6 tuning towns' real streets (training towns, not a result): 13 main pieces, 2 shorter than 500 m (57 m and 69 m,
+0.4 % of main length), the next shortest 510 m. So the cut-off removes almost nothing from real towns. A knob where
+S3 is undefined (no local street in the region) is left out of that town's S3 sweep, like a failed run. A town with
+no defined knob is dropped from that arm's S3 contrast and reported.
+
+**Matching and tests.** Each score is computed per run on the "+ shared pass" graph and interpolated at the town's
+real junctions/km² exactly as the composite (D4b; failed runs left out, D6). For each score: Δ = score(baseline) −
+score(ours tuned) per town, mean Δ, 95 % paired bootstrap CI (10,000 resamples of towns; seeds 1, 2 and 3 for S1, S2
+and S3, so the primary analysis keeps seed 0), two-sided bootstrap p, and Holm at 0.05 within each score over the 8
+Task A baselines. They are secondary results: no claim rests on them alone. They are reported however they come out,
+including where they favour a baseline. The raw corrected main-link share (median over towns per arm, and real) is
+reported too. The same three scores enter the confirmation run unchanged.
