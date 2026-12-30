@@ -2531,3 +2531,39 @@ Still to freeze before the development run (D8): Gu 2024 and NTG-style (both tra
     1e-6, because stored graphs keep nodes to 1 mm. It is now 1e-4;
   * on the same records, the primary analysis and the registered secondary are identical, contrast for contrast and
     town for town, to the committed version (c3efc25).
+
+## Task A development results (30 Dec 2026; 30 fold-0 towns, seed 1; development results, no "better" claim)
+
+Analysis run once with the committed code (ede1e9b): `outputs/m22/h2h/dev/analysis.json`, `analyse.log`.
+
+* **Primary (registered composite at matched density; Δ = baseline − ours, positive = ours closer to real):** no
+  contrast passes Holm. Ours is not better than any of the 8 baselines.
+
+  | Baseline | towns | mean Δ | 95 % CI | p | measures closer (ours / baseline towns, sign p) |
+  |---|---|---|---|---|---|
+  | Galin P | 30 | −0.106 | [−0.217, +0.004] | 0.057 | 7 / 14 (0.19) |
+  | tracer | 30 | +0.012 | [−0.058, +0.087] | 0.76 | 16 / 7 (0.09) |
+  | least-cost paths | 30 | −0.064 | [−0.153, +0.020] | 0.13 | 1 / 18 (< 0.001) |
+  | citygen | 29 | −0.012 | [−0.130, +0.115] | 0.82 | 3 / 17 (0.003) |
+  | A0 (flagged) | 30 | +0.080 | [−0.003, +0.165] | 0.058 | 10 / 11 (1.0) |
+  | rule infill (flagged) | 30 | −0.098 | [−0.210, +0.017] | 0.095 | 4 / 18 (0.004) |
+  | Emilien-style | 27 | −0.066 | [−0.186, +0.054] | 0.28 | 6 / 15 (0.08) |
+  | NTG-style | 30 | +0.092 | [−0.020, +0.221] | 0.12 | 13 / 7 (0.26) |
+
+* **Median composite per arm:** rule infill 0.281, Galin P 0.334, least-cost paths 0.375, Emilien-style 0.385, citygen
+  0.405, tracer 0.458, **ours 0.477**, NTG-style 0.480, A0 0.511; ours frozen 28 Dec + E (secondary) 0.559.
+* **Not bracketed** (the arm can't reach the real density; scored at its nearest setting, flagged): rule infill 22
+  of 30 towns, Emilien-style 18, citygen 15, NTG-style 12, tracer 10, Galin P 9, A0 8, ours 7, least-cost paths 3.
+* **Dropped towns** (every knob gave an empty pass output; D6): Emilien-style DUC_28489, UC_157, UC_831; citygen UC_157.
+* **Amendment I secondary scores** (Holm within each score):
+  * S1 mean: ours worse than least-cost paths (Δ −0.161, CI [−0.250, −0.062], Holm); no other difference.
+  * S2 worst measure: ours worse than least-cost paths (Δ −0.701, CI [−1.053, −0.327], Holm); citygen p 0.014 does
+    not pass Holm.
+  * S3 corrected main-to-main links: ours better than A0 (+2.34) and NTG-style (+2.74), which have no main roads;
+    no difference against the others. Raw corrected share, median over towns: real 0.81, ours 0.36; the baselines
+    with main roads 0.62–0.96.
+* **Reading.** Ours' largest error is main-to-main links (median |log ratio| 0.80, about 2.2× too few), then blocks
+  per junction (0.45). The corrected measure confirms the main-link deficit is real and not only the fragment flaw:
+  ours' local streets rarely join two different main roads. Ours is best or second best on link length (0.21) and
+  big-block share (0.17). Every arm overshoots sharp bends (median |log ratio| 0.9–2.2). Equal tuning (amendment H)
+  improved ours from 0.559 to 0.477 median composite.
