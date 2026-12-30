@@ -2503,3 +2503,12 @@ Still to freeze before the development run (D8): Gu 2024 and NTG-style (both tra
   available counted as p = 1: Gu 2024 (failed §4.6) and the 2 Task B contrasts until they run. That is conservative,
   because later Task B p-values can only loosen the Task A thresholds. The plumbing was tested on the 6 tuning towns'
   tuning records. These are training towns that every arm was tuned on, so that test is not a result.
+* **Run complete** (launched 29 Dec 12:20 UTC, `DONE_jobs_dev` 30 Dec 03:09 UTC, 14.8 h wall time; longer than the
+  12 h estimate). 1,484 of 1,500 runs succeeded; 16 failed, all least-cost paths (C7). Every failure is the same kind:
+  with the 12 % grade cap, no anchor pair in the crop could be joined, and the R package stops on the empty result
+  ("invalid 'row.names' length" in `create_FETE_lcps`; retried once, same result). 12 of the 16 are at the sparsest
+  setting (×0.25), 3 at ×0.5625 and 1 at ×1. They fall on 12 towns; the most on one town is 3 of 5 (DUC_4852), so
+  **no town loses every setting and none is dropped** from any contrast. D6 applies: each failed setting is left out of
+  that town's density sweep (nearest successful knob). The PROJ "no database context" warning in the R log is present
+  in every successful run too and is not the cause. Only completion and failure counts were looked at; no composite or
+  measure has been read.
