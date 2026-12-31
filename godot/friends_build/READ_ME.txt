@@ -3,6 +3,8 @@ UrbanMorph towns: walk around 3D towns made by our town generator
 
 You don't need to install anything. Download the app folder for your computer (Mac or Windows) and the towns you
 want, keep them together in one "UrbanMorph towns" folder, and double-click an app.
+To choose towns, look through "UrbanMorph photo book.pdf" first (11 MB): photos of every town, what it needs,
+and a screenshot of what you see when you open it in the app.
 
 
 1. WHAT TO DOWNLOAD
@@ -11,6 +13,7 @@ Keep this layout (the apps look for the "towns" folder next to them):
 
   UrbanMorph towns/
     READ ME.txt
+    UrbanMorph photo book.pdf        <- photos of every town (optional)
     Mac/        or   Windows/        <- only the one for your computer (Mac: the apps come as .zip files)
     towns/
       index.json                     <- always needed (tiny)

@@ -2,7 +2,8 @@
 # Build the stand-alone walking folder for friends: 3 walker apps (Mac universal + Windows x86_64), each the unchanged
 # viewer it uses in walk.sh / walk_snow.sh plus a town menu (picker.gd), and the towns as the viewers' own caches
 # (<glb>.scn / .perf.scn, so no 3D file is parsed on their computer). Files are APFS clones (no extra disk space).
-#   zsh godot/friends_build/build.sh [OUT] [apps|towns|all]     (default OUT: ~/Desktop/UrbanMorph towns; all)
+#   zsh godot/friends_build/build.sh [OUT] [apps|towns|book|all]     (default OUT: ~/Desktop/UrbanMorph towns; all)
+# The photo book PDF (photo_book.py) is made by the towns, book and all steps.
 # Needs the Godot 4.7.2 export templates (~/Library/Application Support/Godot/export_templates/4.7.2.stable).
 set -e
 here=${0:A:h}
@@ -18,7 +19,7 @@ NAME=(walker "UrbanMorph Walker"  kaist "UrbanMorph KAIST jungle"  snow "UrbanMo
 mkdir -p "$OUT/Mac" "$OUT/Windows" "$OUT/towns" $B
 
 for id in walker kaist snow; do
-  [[ $STEP == towns ]] && break
+  [[ $STEP == towns || $STEP == book ]] && break
   d=$B/$id
   rm -rf $d && mkdir -p $d
   cp ${SRC[$id]}/main.gd ${SRC[$id]}/main.tscn ${SRC[$id]}/project.godot $d/
@@ -103,6 +104,7 @@ EOF
 done
 
 [[ $STEP == apps ]] && exit 0
+if [[ $STEP != book ]]; then
 # towns: the viewers' caches + viewer.json, cloned; index.json without the build-only source paths
 python3 - "$here/towns_index.json" "$T" "$OUT/towns" <<'EOF'
 import json, os, subprocess, sys
@@ -124,5 +126,9 @@ for t in d["towns"]:
     print(t["id"], "->", t["dir"], files)
 json.dump(d, open(os.path.join(dst, "index.json"), "w"), indent=1)
 EOF
+fi
 cp $here/READ_ME.txt "$OUT/READ ME.txt"
+# photo book: the Blender photos in book.json + the apps' start views (refresh those with app_shots.sh); needs ReportLab
+${PHOTO_BOOK_PY:-$HOME/miniconda3/bin/python} -I $here/photo_book.py --shots $T/photo_book/app_shots \
+    --out "$OUT/UrbanMorph photo book.pdf"
 du -sh "$OUT"/* "$OUT/towns"/*
